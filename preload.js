@@ -3,7 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('reeluxPresenter', {
   searchLyrics: (q, lang, refresh, offset = 0, limit = 250) =>
     ipcRenderer.invoke('lyrics:search', { q, lang, offset, limit, refresh }),
-  fetchSong: (url, linesPerSlide = 2) => ipcRenderer.invoke('lyrics:song', { url, linesPerSlide }),
+  fetchSong: (url, linesPerSlide = 4) => ipcRenderer.invoke('lyrics:song', { url, linesPerSlide }),
   loadBible: (translation, book, chapter) => ipcRenderer.invoke('bible:chapter', { translation, book, chapter }),
   publishLive: (payload) => ipcRenderer.send('live:publish', payload),
   toggleAudienceDisplay: () => ipcRenderer.invoke('display:toggleAudience'),

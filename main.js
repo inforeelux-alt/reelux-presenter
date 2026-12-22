@@ -3,6 +3,23 @@ const path = require('path');
 const fs = require('fs');
 const os = require('os');
 const http = require('http');
+const crypto = require('crypto');
+
+const CLOUD_RELAY_BASE = 'https://reelux-gallery.vercel.app/api/presenter/remote';
+let cloudCodeCache = '';
+function getCloudRemoteCode() {
+  if (cloudCodeCache) return cloudCodeCache;
+  const f = path.join(app.getPath('userData'), 'remote-code.txt');
+  try {
+    if (fs.existsSync(f)) {
+      const existing = fs.readFileSync(f, 'utf8').trim();
+      if (/^[A-Z0-9]{6,12}$/.test(existing)) { cloudCodeCache = existing; return cloudCodeCache; }
+    }
+  } catch {}
+  cloudCodeCache = crypto.randomBytes(4).toString('hex').toUpperCase();
+  try { fs.writeFileSync(f, cloudCodeCache); } catch {}
+  return cloudCodeCache;
+}
 
 const BRIDGE_PORT = 47390;
 const LYRICS_CACHE = { ts: 0, songs: [] };
@@ -285,6 +302,21 @@ function broadcastLiveState(payload) {
   if (stageWin && !stageWin.isDestroyed()) {
     stageWin.webContents.send('live:state', liveState);
   }
+  const code = getCloudRemoteCode();
+  const slim = {
+    cueTitle: liveState.cueTitle,
+    slideIdx: liveState.slideIdx,
+    slides: (liveState.slides || []).slice(0, 60).map((s) => ({ label: s.label, text: s.text })),
+    slide: liveState.slide ? { label: liveState.slide.label, text: liveState.slide.text } : null,
+    nextSlide: liveState.nextSlide ? { label: liveState.nextSlide.label, text: liveState.nextSlide.text } : null,
+    black: Boolean(liveState.black),
+    clearText: Boolean(liveState.clearText),
+  };
+  fetch(`${CLOUD_RELAY_BASE}/state?code=${encodeURIComponent(code)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(slim),
+  }).catch(() => {});
 }
 
 function startBridgeServer() {
@@ -502,6 +534,24 @@ app.whenReady().then(() => {
   createMainWindow();
   // Auto-sync song catalog on background timer every 15 min
   setInterval(() => getLyricsIndex(true).catch(() => {}), LYRICS_TTL_MS);
+  // Poll Anywhere Cloud Phone Remote commands (works on 4G/5G & any Wi-Fi)
+  let lastCmdTs = Date.now();
+  const seenCmds = new Set();
+  const code = getCloudRemoteCode();
+  setInterval(async () => {
+    try {
+      const r = await fetch(`${CLOUD_RELAY_BASE}/cmds?code=${encodeURIComponent(code)}&after=${lastCmdTs}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const cmd of d?.cmds || []) {
+        if (seenCmds.has(cmd.id)) continue;
+        seenCmds.add(cmd.id);
+        if (seenCmds.size > 200) seenCmds.clear();
+        if (cmd.ts && cmd.ts > lastCmdTs) lastCmdTs = cmd.ts;
+        if (mainWin && !mainWin.isDestroyed()) mainWin.webContents.send('remote:cmd', cmd);
+      }
+    } catch {}
+  }, 1100);
 });
 
 ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, limit = 500, refresh = false }) => {
@@ -522,12 +572,12 @@ ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, li
   };
 });
 
-ipcMain.handle('lyrics:song', async (_, { url, linesPerSlide = 2 }) => {
+ipcMain.handle('lyrics:song', async (_, { url, linesPerSlide = 4 }) => {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.hostname !== 'christianlyricz.com') {
     throw new Error('Only christianlyricz.com song URLs allowed');
   }
-  const perSlide = Math.max(1, Math.min(6, Number(linesPerSlide) || 2));
+  const perSlide = Math.max(1, Math.min(8, Number(linesPerSlide) || 4));
   const resp = await fetch(parsed.toString(), { headers: { 'User-Agent': 'ReeluxPresenterDesktop/1.0' } });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const html = await resp.text();
@@ -536,15 +586,19 @@ ipcMain.handle('lyrics:song', async (_, { url, linesPerSlide = 2 }) => {
   const secM = html.match(/<section[^>]*>([\s\S]*?)<\/section>/i);
   const scope = secM ? secM[1] : html;
   const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi;
-  const lines = [];
+  const slides = [];
   let pm;
   while ((pm = pRe.exec(scope)) !== null) {
     const clean = decodeHtml(pm[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
-    if (clean) clean.split('\n').forEach((ln) => { if (ln.trim()) lines.push(ln.trim()); });
-  }
-  const slides = [];
-  for (let i = 0; i < lines.length; i += perSlide) {
-    slides.push({ label: `S${slides.length + 1}`, text: lines.slice(i, i + perSlide).join('\n'), ref: title, chords: '' });
+    const sLines = clean.split('\n').map((ln) => ln.trim()).filter(Boolean);
+    if (!sLines.length) continue;
+    if (perSlide >= 4 && sLines.length <= 6) {
+      slides.push({ label: `S${slides.length + 1}`, text: sLines.join('\n'), ref: title, chords: '' });
+    } else {
+      for (let i = 0; i < sLines.length; i += perSlide) {
+        slides.push({ label: `S${slides.length + 1}`, text: sLines.slice(i, i + perSlide).join('\n'), ref: title, chords: '' });
+      }
+    }
   }
   return { title, slides, liveFetched: true };
 });
@@ -583,6 +637,7 @@ ipcMain.handle('stream:autoSync', () => syncBridgeToStreamApp());
 ipcMain.handle('app:status', () => {
   const ips = getLanIps();
   const displays = screen.getAllDisplays();
+  const remoteCode = getCloudRemoteCode();
   return {
     displays: displays.length,
     displayList: displays.map((d, idx) => ({
@@ -592,6 +647,8 @@ ipcMain.handle('app:status', () => {
       height: d.bounds?.height || 1080,
       primary: idx === 0,
     })),
+    remoteCode,
+    cloudRemoteUrl: `https://reelux-gallery.vercel.app/presenter-remote.html?code=${remoteCode}`,
     bridgeUrl: `http://127.0.0.1:${BRIDGE_PORT}/overlay`,
     stageUrl: `http://${ips[0] || '127.0.0.1'}:${BRIDGE_PORT}/stage`,
     remoteUrl: `http://${ips[0] || '127.0.0.1'}:${BRIDGE_PORT}/remote`,

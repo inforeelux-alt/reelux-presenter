@@ -380,23 +380,24 @@
     </div>
   </template>
 
-  <!-- Sync & QR Remote Popover -->
-  <div class="popover" id="syncPopover" style="top:52px;right:86px;width:308px;padding:12px;">
+  <!-- Sync & Anywhere QR Remote Popover -->
+  <div class="popover" id="syncPopover" style="top:52px;right:86px;width:316px;padding:12px;">
     <div style="font-weight:700;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
-      <span>Scan QR · Phone Remote</span>
-      <span style="font-size:10px;color:var(--emerald);font-weight:700;">● WI-FI LIVE</span>
+      <span>Anywhere Phone Remote · QR</span>
+      <span style="font-size:10px;color:var(--emerald);font-weight:700;">● ANY NETWORK</span>
     </div>
     <div style="display:flex;gap:12px;align-items:center;background:#191921;padding:10px;border-radius:8px;border:1px solid var(--border);margin-bottom:10px;">
       <div id="popQrMount" style="background:#fff;padding:5px;border-radius:7px;flex-shrink:0;"></div>
       <div style="min-width:0;flex:1;">
-        <div style="font-size:11.5px;color:#e4e4f2;font-weight:600;margin-bottom:4px;">Scan with Phone Camera</div>
-        <div style="font-size:10.5px;color:var(--muted);line-height:1.35;">Control slides next/prev &amp; clear text over local Wi-Fi.</div>
+        <div style="font-size:11.5px;color:#e4e4f2;font-weight:600;margin-bottom:4px;">4G / 5G / Any Wi-Fi</div>
+        <div style="font-size:10.5px;color:var(--muted);line-height:1.35;">Scan QR on any phone network to control slides &amp; screen directly.</div>
       </div>
     </div>
-    <div style="display:flex;gap:6px;margin-bottom:10px;">
+    <div style="display:flex;gap:6px;margin-bottom:8px;">
       <input class="input" id="popRemoteUrl" readonly style="flex:1;padding:5px 8px;font-size:11px;" />
       <button class="btn sm" id="popCopyRemoteBtn">Copy</button>
     </div>
+    <div style="font-size:10.5px;color:var(--muted);margin-bottom:6px;">Local Wi-Fi (Offline): <span id="popLanTxt" style="color:#d4d4e2;"></span></div>
     <div style="font-size:11px;color:var(--muted);margin-bottom:5px;">Reelux.stream Live Overlay Source:</div>
     <div style="display:flex;gap:6px;">
       <input class="input" id="popBridgeUrl" readonly style="flex:1;padding:5px 8px;font-size:11px;" />
@@ -470,7 +471,7 @@
       serviceTypes: ['Sunday Morning', 'Midweek Worship', 'Youth Service'],
       settings: {
         orgName: 'REELUX Church Studio',
-        linesPerSlide: 2,
+        linesPerSlide: 4,
         mediaDim: 0.35,
         showCopyright: false,
         ccliNumber: '',
@@ -482,7 +483,11 @@
     const loadStore = () => {
       try {
         const raw = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
-        if (raw && Array.isArray(raw.services)) return { ...DEFAULT_STATE, ...raw, settings: { ...DEFAULT_STATE.settings, ...(raw.settings || {}) } };
+        if (raw && Array.isArray(raw.services)) {
+          const s = { ...DEFAULT_STATE.settings, ...(raw.settings || {}) };
+          if (!s._manualLps) s.linesPerSlide = 4;
+          return { ...DEFAULT_STATE, ...raw, settings: s };
+        }
       } catch {}
       return JSON.parse(JSON.stringify(DEFAULT_STATE));
     };
@@ -523,8 +528,8 @@
     const activeService = () => store.services.find((s) => s.id === ui.activeServiceId) || null;
     const formatTime = (sec = 0) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(Math.floor(sec % 60)).padStart(2, '0')}`;
 
-    function chunkLines(lines = [], perSlide = 2) {
-      const n = Math.max(1, Math.min(6, Number(perSlide) || 2));
+    function chunkLines(lines = [], perSlide = 4) {
+      const n = Math.max(1, Math.min(8, Number(perSlide) || 4));
       const out = [];
       for (let i = 0; i < lines.length; i += n) {
         out.push({ label: `S${out.length + 1}`, kind: out.length % 2 ? 'chorus' : 'verse', text: lines.slice(i, i + n).join('\n') });
@@ -722,10 +727,11 @@
         el.innerHTML = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#22222c;border:1px solid var(--border);border-radius:9px;padding:10px 14px;">
             <div>
-              <div style="font-size:11px;color:var(--violet-soft);font-weight:700;">${escapeHtml(ui.liveCue.kind || 'LIVE')} · ${store.settings.linesPerSlide}-LINE SLIDES</div>
+              <div style="font-size:11px;color:var(--violet-soft);font-weight:700;">${escapeHtml(ui.liveCue.kind || 'LIVE')} · ${store.settings.linesPerSlide === 4 ? 'FULL STANZA' : `${store.settings.linesPerSlide}-LINE SLIDES`}</div>
               <div style="font-size:15px;font-weight:800;">${escapeHtml(ui.liveCue.title)}</div>
             </div>
             <div style="display:flex;gap:8px;">
+              <button class="btn sm" id="editCueAllBtn" title="Edit All Slide Text">✎ Edit All</button>
               <button class="btn sm" id="prevSlideBtn">◀ Prev</button>
               <button class="btn sm primary" id="nextSlideBtn">Next ▶</button>
               <button class="btn sm" id="showHomeBtn">Quick Start</button>
@@ -734,16 +740,20 @@
           <div class="cue-slide-grid">
             ${slides.map((sl, i) => `
               <div class="slide-tile ${sl.kind === 'chorus' ? 'c-chorus' : 'c-verse'} ${i === ui.activeSlideIdx ? 'live' : ''}" data-sl-idx="${i}">
-                <div class="slide-lbl"><span>${escapeHtml(sl.label || `S${i + 1}`)}</span><span>#${i + 1}</span></div>
+                <div class="slide-lbl"><span>${escapeHtml(sl.label || `S${i + 1}`)}</span><span style="display:flex;gap:6px;align-items:center;"><button class="kebab-btn" data-edit-sl="${i}" title="Edit Slide Text" style="padding:0 4px;font-size:11px;color:#fff;">✎</button>#${i + 1}</span></div>
                 <div class="slide-body">${escapeHtml(sl.text)}</div>
               </div>`).join('')}
           </div>
         `;
+        el.querySelector('#editCueAllBtn').onclick = () => openEditCueAllModal();
         el.querySelector('#prevSlideBtn').onclick = () => stepSlide(-1);
         el.querySelector('#nextSlideBtn').onclick = () => stepSlide(1);
         el.querySelector('#showHomeBtn').onclick = () => { ui.showQuickStart = true; renderCenter(); };
+        el.querySelectorAll('[data-edit-sl]').forEach((b) => {
+          b.onclick = (e) => { e.stopPropagation(); openEditSingleSlideModal(Number(b.dataset.editSl)); };
+        });
         el.querySelectorAll('[data-sl-idx]').forEach((tile) => {
-          tile.onclick = () => { ui.activeSlideIdx = Number(tile.dataset.slIdx); ui.black = false; ui.clearText = false; pushLive(); renderCenter(); };
+          tile.onclick = (e) => { if (e.target.closest('[data-edit-sl]')) return; ui.activeSlideIdx = Number(tile.dataset.slIdx); ui.black = false; ui.clearText = false; pushLive(); renderCenter(); };
         });
         return;
       }
@@ -949,7 +959,7 @@
           <tr class="data-row" data-live-url="${escapeHtml(s.url)}">
             <td><strong>${escapeHtml(s.title)}</strong>${s.alt ? `<div style="font-size:11px;color:var(--muted);">${escapeHtml(s.alt)}</div>` : ''}</td>
             <td><span class="svc-badge">${escapeHtml((s.lang || 'en').toUpperCase())}</span></td>
-            <td style="color:var(--muted);font-size:11.5px;">Live Fetch · ${store.settings.linesPerSlide} lines/slide</td>
+            <td style="color:var(--muted);font-size:11.5px;">Live · ${store.settings.linesPerSlide === 4 ? 'Full Stanza' : `${store.settings.linesPerSlide} lines/slide`}</td>
             <td><button class="btn sm em">Go Live</button></td>
           </tr>`)
       ].join('');
@@ -969,7 +979,7 @@
 
       tbody.querySelectorAll('[data-live-url]').forEach((tr) => {
         tr.onclick = async () => {
-          if (meta) meta.textContent = 'Fetching live 2-line slides from christianlyricz.com...';
+          if (meta) meta.textContent = 'Fetching live full lyrics from christianlyricz.com...';
           try {
             const song = await api.fetchSong(tr.dataset.liveUrl, store.settings.linesPerSlide);
             const slides = (song.slides || []).map((sl, i) => ({
@@ -1278,8 +1288,69 @@
     const closeModal = () => document.getElementById('modalBackdrop').classList.remove('open');
     document.getElementById('modalBackdrop').onclick = (e) => { if (e.target.id === 'modalBackdrop') closeModal(); };
 
+    function openEditSingleSlideModal(idx) {
+      const sl = ui.liveCue?.slides?.[idx];
+      if (!sl) return;
+      openModal(`
+        <div class="modal" style="width:min(540px,94vw);">
+          <div class="modal-hd"><span>Edit Slide #${idx + 1}</span><button class="kebab-btn" id="mC">✕</button></div>
+          <div class="modal-bd" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:grid;grid-template-columns:1fr 140px;gap:8px;">
+              <div><div class="field-lbl">Label</div><input class="input" id="esLbl" value="${escapeHtml(sl.label || `S${idx + 1}`)}" style="width:100%;" /></div>
+              <div><div class="field-lbl">Style</div><select class="input" id="esKind" style="width:100%;"><option value="verse" ${sl.kind === 'verse' ? 'selected' : ''}>Verse (Blue)</option><option value="chorus" ${sl.kind === 'chorus' ? 'selected' : ''}>Chorus (Green)</option><option value="intro" ${sl.kind === 'intro' ? 'selected' : ''}>Intro / Custom</option></select></div>
+            </div>
+            <div><div class="field-lbl">Slide Text</div><textarea class="input" id="esTxt" rows="6" style="width:100%;">${escapeHtml(sl.text || '')}</textarea></div>
+          </div>
+          <div class="modal-ft"><button class="btn" id="mX">Cancel</button><button class="btn primary" id="esSave">Save &amp; Update Live</button></div>
+        </div>
+      `);
+      document.getElementById('mC').onclick = document.getElementById('mX').onclick = closeModal;
+      document.getElementById('esSave').onclick = () => {
+        sl.label = document.getElementById('esLbl').value.trim() || `S${idx + 1}`;
+        sl.kind = document.getElementById('esKind').value;
+        sl.text = document.getElementById('esTxt').value;
+        const svc = activeService();
+        if (svc && ui.activeItemIdx >= 0 && svc.items[ui.activeItemIdx]) {
+          svc.items[ui.activeItemIdx].slides = ui.liveCue.slides;
+        }
+        saveStore(); closeModal(); renderCenter(); pushLive();
+      };
+    }
+
+    function openEditCueAllModal() {
+      if (!ui.liveCue) return;
+      const joined = (ui.liveCue.slides || []).map((s) => s.text).join('\n\n');
+      openModal(`
+        <div class="modal" style="width:min(620px,94vw);">
+          <div class="modal-hd"><span>Edit All Text · ${escapeHtml(ui.liveCue.title)}</span><button class="kebab-btn" id="mC">✕</button></div>
+          <div class="modal-bd" style="display:flex;flex-direction:column;gap:10px;">
+            <div><div class="field-lbl">Title</div><input class="input" id="ecTitle" value="${escapeHtml(ui.liveCue.title)}" style="width:100%;" /></div>
+            <div><div class="field-lbl">Full Text (Blank line = next slide)</div><textarea class="input" id="ecBody" rows="11" style="width:100%;">${escapeHtml(joined)}</textarea></div>
+          </div>
+          <div class="modal-ft"><button class="btn" id="mX">Cancel</button><button class="btn primary" id="ecSave">Save All Slides</button></div>
+        </div>
+      `);
+      document.getElementById('mC').onclick = document.getElementById('mX').onclick = closeModal;
+      document.getElementById('ecSave').onclick = () => {
+        const blocks = document.getElementById('ecBody').value.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
+        ui.liveCue.title = document.getElementById('ecTitle').value.trim() || ui.liveCue.title;
+        ui.liveCue.slides = (blocks.length ? blocks : [ui.liveCue.title]).map((t, i) => ({
+          label: ui.liveCue.slides[i]?.label || `S${i + 1}`,
+          kind: ui.liveCue.slides[i]?.kind || (i % 2 ? 'chorus' : 'verse'),
+          text: t,
+        }));
+        ui.activeSlideIdx = Math.min(ui.activeSlideIdx, ui.liveCue.slides.length - 1);
+        const svc = activeService();
+        if (svc && ui.activeItemIdx >= 0 && svc.items[ui.activeItemIdx]) {
+          svc.items[ui.activeItemIdx].title = ui.liveCue.title;
+          svc.items[ui.activeItemIdx].slides = ui.liveCue.slides;
+        }
+        saveStore(); closeModal(); renderLeftServiceRail(); renderCenter(); pushLive();
+      };
+    }
+
     function openTourModal() {
-      openModal(`<div class="tour-card"><div style="display:flex;justify-content:space-between;margin-bottom:10px;"><strong>Getting Started Tour</strong><button class="kebab-btn" id="mC">✕</button></div><p style="margin:0 0 12px;color:#d2d2e2;line-height:1.5;">Search all <strong>4,280</strong> songs instantaneously in 2-line slides, customize custom images/video backgrounds in Media, or scan the header QR code for Phone Remote.</p><div style="display:flex;justify-content:flex-end;"><button class="btn primary" id="mN">Start with Services ›</button></div></div>`);
+      openModal(`<div class="tour-card"><div style="display:flex;justify-content:space-between;margin-bottom:10px;"><strong>Getting Started Tour</strong><button class="kebab-btn" id="mC">✕</button></div><p style="margin:0 0 12px;color:#d2d2e2;line-height:1.5;">Search all <strong>4,280</strong> songs instantaneously in full stanza slides, customize custom images/video backgrounds in Media, or scan the header QR code for Phone Remote.</p><div style="display:flex;justify-content:flex-end;"><button class="btn primary" id="mN">Open Services ›</button></div></div>`);
       document.getElementById('mC').onclick = closeModal; document.getElementById('mN').onclick = () => { closeModal(); setView('services'); };
     }
 
@@ -1353,7 +1424,7 @@
       const renderBody = () => {
         const t = ui.settingsTab;
         if (t === 'General') {
-          return `<div><div class="field-lbl">Church / Studio Name</div><input class="input" id="setOrgIn" value="${escapeHtml(store.settings.orgName)}" style="width:100%;margin-bottom:12px;" /><div class="field-lbl">Slide Split Rule</div><select class="input" id="setLinesSel"><option value="2" ${store.settings.linesPerSlide === 2 ? 'selected' : ''}>2 Lines per Slide (Recommended)</option><option value="4" ${store.settings.linesPerSlide === 4 ? 'selected' : ''}>4 Lines per Slide</option></select></div>`;
+          return `<div><div class="field-lbl">Church / Studio Name</div><input class="input" id="setOrgIn" value="${escapeHtml(store.settings.orgName)}" style="width:100%;margin-bottom:12px;" /><div class="field-lbl">Slide Split Rule</div><select class="input" id="setLinesSel"><option value="4" ${store.settings.linesPerSlide === 4 ? 'selected' : ''}>Full Stanza / 4 Lines (Default)</option><option value="2" ${store.settings.linesPerSlide === 2 ? 'selected' : ''}>2 Lines per Slide</option></select></div>`;
         }
         if (t === 'Screens') {
           return `<div style="display:flex;justify-content:space-between;margin-bottom:12px;"><strong>Displays (${ui.statusInfo?.displays || 1})</strong><button class="btn sm em" id="setAudBtn">Toggle Audience Window</button></div>${(ui.statusInfo?.displayList || [{ label: 'Primary Display', width: 1920, height: 1080 }]).map((d) => `<div style="background:#2a2a36;padding:10px 12px;border-radius:7px;margin-bottom:8px;display:flex;justify-content:space-between;"><span>${escapeHtml(d.label)}</span><span style="color:var(--violet-soft);">${d.width}x${d.height}</span></div>`).join('')}`;
@@ -1362,17 +1433,23 @@
           return `<div style="display:flex;justify-content:space-between;margin-bottom:10px;"><strong>Service Types</strong><button class="btn sm primary" id="addSvcTypeBtn">+ Add Type</button></div>${store.serviceTypes.map((st, idx) => `<div style="display:flex;gap:8px;margin-bottom:8px;"><input class="input" value="${escapeHtml(st)}" style="flex:1;" readonly /><button class="btn sm rose" data-del-stype="${idx}">Remove</button></div>`).join('')}`;
         }
         if (t === 'Song Settings' || t === 'Song Slide Labels') {
-          return `<div style="margin-bottom:12px;"><div class="field-lbl">Lines per Slide</div><select class="input" id="setSongLinesSel"><option value="2" ${store.settings.linesPerSlide === 2 ? 'selected' : ''}>2 Lines per Slide</option><option value="4" ${store.settings.linesPerSlide === 4 ? 'selected' : ''}>4 Lines per Slide</option></select></div>${store.slideLabels.map((sl, i) => `<div style="display:grid;grid-template-columns:1fr 70px 70px;gap:8px;margin-bottom:7px;"><input class="input" value="${escapeHtml(sl.label)}" data-lbl-name="${i}" /><input type="color" value="${sl.color}" data-lbl-col="${i}" style="width:100%;height:34px;border:none;background:none;" /><input class="input" value="${escapeHtml(sl.shortcut)}" data-lbl-key="${i}" style="text-align:center;" /></div>`).join('')}`;
+          return `<div style="margin-bottom:12px;"><div class="field-lbl">Lines per Slide</div><select class="input" id="setSongLinesSel"><option value="4" ${store.settings.linesPerSlide === 4 ? 'selected' : ''}>Full Stanza / 4 Lines (Default)</option><option value="2" ${store.settings.linesPerSlide === 2 ? 'selected' : ''}>2 Lines per Slide</option></select></div>${store.slideLabels.map((sl, i) => `<div style="display:grid;grid-template-columns:1fr 70px 70px;gap:8px;margin-bottom:7px;"><input class="input" value="${escapeHtml(sl.label)}" data-lbl-name="${i}" /><input type="color" value="${sl.color}" data-lbl-col="${i}" style="width:100%;height:34px;border:none;background:none;" /><input class="input" value="${escapeHtml(sl.shortcut)}" data-lbl-key="${i}" style="text-align:center;" /></div>`).join('')}`;
         }
         if (t === 'Media') {
           return `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;"><strong>Custom Backgrounds &amp; Videos</strong><button class="btn sm primary" id="setImportMediaBtn">+ Import Media</button></div><div class="field-lbl">Background Dim Opacity: ${Math.round(store.settings.mediaDim * 100)}%</div><input type="range" id="setMediaDimRange" min="0" max="80" value="${Math.round(store.settings.mediaDim * 100)}" style="width:100%;accent-color:var(--violet);" />`;
         }
         if (t === 'Connections') {
-          const rUrl = ui.statusInfo?.remoteUrl || 'http://127.0.0.1:47390/remote';
+          const cloudUrl = ui.statusInfo?.cloudRemoteUrl || 'https://reelux-gallery.vercel.app/presenter-remote.html';
+          const lanUrl = ui.statusInfo?.remoteUrl || 'http://127.0.0.1:47390/remote';
           return `
             <div style="background:#2a2a36;border:1px solid var(--border);border-radius:8px;padding:14px;margin-bottom:12px;display:flex;gap:14px;align-items:center;">
-              <div style="background:#fff;padding:6px;border-radius:8px;">${renderQrSvg(rUrl, 132)}</div>
-              <div style="flex:1;"><strong style="display:block;margin-bottom:5px;">● Scan QR for Phone Remote</strong><div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Scan with phone camera on the same Wi-Fi to control slides directly.</div><code>${escapeHtml(rUrl)}</code></div>
+              <div style="background:#fff;padding:6px;border-radius:8px;">${renderQrSvg(cloudUrl, 132)}</div>
+              <div style="flex:1;">
+                <strong style="display:block;margin-bottom:5px;">● Anywhere QR Phone Remote (4G / 5G / Any Wi-Fi)</strong>
+                <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">Scan on any mobile network to control slides live without same Wi-Fi.</div>
+                <div style="font-size:11px;margin-bottom:4px;">Cloud: <code>${escapeHtml(cloudUrl)}</code></div>
+                <div style="font-size:11px;color:var(--muted);">Offline Wi-Fi: <code>${escapeHtml(lanUrl)}</code></div>
+              </div>
             </div>
             <div style="background:#2a2a36;border:1px solid var(--border);border-radius:8px;padding:14px;display:flex;justify-content:space-between;align-items:center;">
               <div><strong>● Reelux.stream Live Bridge</strong><div style="font-size:12px;color:var(--muted);">${escapeHtml(ui.statusInfo?.bridgeUrl || 'http://127.0.0.1:47390/overlay')}</div></div>
@@ -1397,7 +1474,7 @@
       document.getElementById('mS').onclick = () => {
         const org = document.getElementById('setOrgIn'); if (org) store.settings.orgName = org.value.trim() || store.settings.orgName;
         const ln = document.getElementById('setLinesSel') || document.getElementById('setSongLinesSel');
-        if (ln) store.settings.linesPerSlide = Number(ln.value) || 2;
+        if (ln) { store.settings.linesPerSlide = Number(ln.value) || 4; store.settings._manualLps = true; }
         const cc = document.getElementById('setCopyChk'); if (cc) store.settings.showCopyright = cc.checked;
         const cn = document.getElementById('setCcliIn'); if (cn) store.settings.ccliNumber = cn.value.trim();
         document.querySelectorAll('[data-lbl-name]').forEach((i) => { store.slideLabels[Number(i.dataset.lblName)].label = i.value; });
@@ -1491,10 +1568,12 @@
       renderAll();
       if (api?.getStatus) {
         ui.statusInfo = await api.getStatus();
-        const rUrl = ui.statusInfo.remoteUrl || 'http://127.0.0.1:47390/remote';
+        const cloudUrl = ui.statusInfo.cloudRemoteUrl || 'https://reelux-gallery.vercel.app/presenter-remote.html';
+        const lanUrl = ui.statusInfo.remoteUrl || 'http://127.0.0.1:47390/remote';
         document.getElementById('popBridgeUrl').value = ui.statusInfo.bridgeUrl || '';
-        document.getElementById('popRemoteUrl').value = rUrl;
-        document.getElementById('popQrMount').innerHTML = renderQrSvg(rUrl, 108);
+        document.getElementById('popRemoteUrl').value = cloudUrl;
+        document.getElementById('popLanTxt').textContent = lanUrl;
+        document.getElementById('popQrMount').innerHTML = renderQrSvg(cloudUrl, 112);
         document.getElementById('screensPopList').innerHTML = (ui.statusInfo.displayList || [{ label: 'Primary Display', width: 1920, height: 1080 }]).map((d) => `
           <div style="padding:7px 10px;">
             <div style="font-weight:700;font-size:12.5px;display:flex;align-items:center;gap:6px;"><span style="width:7px;height:7px;border-radius:50%;background:var(--emerald);display:inline-block;"></span>Main Audience Output</div>
