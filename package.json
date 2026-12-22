@@ -35,7 +35,16 @@
       "identity": null
     },
     "dmg": {
-      "title": "Reelux.presenter"
+      "title": "Reelux.presenter",
+      "background": "assets/dmg-bg.png",
+      "window": {
+        "width": 540,
+        "height": 380
+      },
+      "contents": [
+        { "x": 124, "y": 180 },
+        { "x": 416, "y": 180, "type": "link", "path": "/Applications" }
+      ]
     },
     "win": {
       "target": [
