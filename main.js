@@ -553,8 +553,16 @@ ipcMain.on('live:publish', (_, payload) => broadcastLiveState(payload));
 ipcMain.handle('stream:autoSync', () => syncBridgeToStreamApp());
 ipcMain.handle('app:status', () => {
   const ips = getLanIps();
+  const displays = screen.getAllDisplays();
   return {
-    displays: screen.getAllDisplays().length,
+    displays: displays.length,
+    displayList: displays.map((d, idx) => ({
+      id: d.id,
+      label: d.label || `Display ${idx + 1}`,
+      width: d.bounds?.width || 1920,
+      height: d.bounds?.height || 1080,
+      primary: idx === 0,
+    })),
     bridgeUrl: `http://127.0.0.1:${BRIDGE_PORT}/overlay`,
     stageUrl: `http://${ips[0] || '127.0.0.1'}:${BRIDGE_PORT}/stage`,
     remoteUrl: `http://${ips[0] || '127.0.0.1'}:${BRIDGE_PORT}/remote`,
