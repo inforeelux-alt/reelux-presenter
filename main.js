@@ -93,12 +93,27 @@ function detectLang(text = '', slug = '') {
   return 'en';
 }
 
+function loadBundledCatalog() {
+  try {
+    const p = path.join(__dirname, 'assets', 'songs-catalog.json');
+    if (fs.existsSync(p)) {
+      const parsed = JSON.parse(fs.readFileSync(p, 'utf8'));
+      if (Array.isArray(parsed?.songs) && parsed.songs.length) return parsed;
+    }
+  } catch {}
+  return null;
+}
+
 async function getLyricsIndex(force = false) {
   const now = Date.now();
   const indexCacheFile = path.join(getCacheDir(), 'lyrics-index.json');
   if (!LYRICS_CACHE.songs.length) {
     const disk = readJsonCache(indexCacheFile);
-    if (disk?.songs?.length) {
+    const bundled = loadBundledCatalog();
+    if (bundled && (!disk?.songs?.length || bundled.songs.length >= disk.songs.length)) {
+      LYRICS_CACHE.songs = bundled.songs;
+      LYRICS_CACHE.ts = bundled.updatedAt ? Date.parse(bundled.updatedAt) || now : now;
+    } else if (disk?.songs?.length) {
       LYRICS_CACHE.songs = disk.songs;
       LYRICS_CACHE.ts = disk.ts || 0;
     }
@@ -129,6 +144,9 @@ async function getLyricsIndex(force = false) {
   const xml = await sitemapResp.text();
 
   const map = new Map();
+  for (const prev of LYRICS_CACHE.songs) {
+    if (prev?.url) map.set(prev.url, prev);
+  }
   for (const cr of colResps) {
     if (!cr || !cr.ok) continue;
     try {
@@ -140,7 +158,8 @@ async function getLyricsIndex(force = false) {
         const url = `https://christianlyricz.com${rel}`;
         const slug = lm[2];
         const rawTitle = decodeHtml(lm[3]).replace(/^\d+\.\s*/, '').trim();
-        map.set(url, { slug, title: rawTitle || slugToTitle(slug), url, lang: detectLang(rawTitle, slug) });
+        const prev = map.get(url);
+        map.set(url, { ...(prev || {}), slug, title: prev?.title || rawTitle || slugToTitle(slug), url, lang: prev?.lang || detectLang(rawTitle, slug) });
       }
     } catch {}
   }
@@ -247,7 +266,7 @@ function syncBridgeToStreamApp() {
       } catch {}
     }
   }
-  return { ok: true, overlayUrl, updatedScenes: updated };
+  return { ok: true, overlayUrl, updated, updatedScenes: updated };
 }
 
 function broadcastLiveState(payload) {
@@ -273,22 +292,41 @@ function startBridgeServer() {
   <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@700&family=Tektur:wght@700;800&display=swap" rel="stylesheet"/>
   <style>
     *{box-sizing:border-box}html,body{margin:0;width:100vw;height:100vh;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;color:#fff;background:${mode === 'overlay' ? 'transparent' : '#0b0b0f'}}
-    #wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:4vw;transition:opacity .2s}
+    #bgLayer{position:fixed;inset:0;z-index:0;overflow:hidden}
+    #bgLayer img,#bgLayer video{width:100%;height:100%;object-fit:cover;display:block}
+    #bgDim{position:fixed;inset:0;z-index:1;pointer-events:none;background:rgba(10,10,16,0.35)}
+    #wrap{position:relative;z-index:2;width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;padding:4vw;transition:opacity .2s}
     #wrap.lt{align-items:flex-end;padding:0 5vw 4vh}
     #box{max-width:88vw}
     #wrap.lt #box{width:100%;padding:22px 30px;border-radius:16px;background:rgba(19,19,25,.9);border-left:6px solid #8b5cf6;text-align:left;box-shadow:0 16px 40px rgba(0,0,0,.55)}
     .txt{font-family:'Tektur',system-ui,sans-serif;font-size:${mode === 'overlay' ? 'clamp(28px,3.6vw,54px)' : 'clamp(34px,4.8vw,68px)'};font-weight:800;line-height:1.25;white-space:pre-line;text-shadow:0 4px 18px rgba(0,0,0,.85)}
     .ref{margin-top:8px;font-family:'Space Mono',monospace;font-size:clamp(14px,1.4vw,20px);color:#a7f3d0}
-    .alert{position:fixed;top:24px;left:24px;right:24px;padding:12px 20px;border-radius:12px;background:rgba(244,63,94,.95);font-family:'Space Mono',monospace;font-weight:700;font-size:20px;text-align:center}
+    .alert{position:fixed;top:24px;left:24px;right:24px;z-index:5;padding:12px 20px;border-radius:12px;background:rgba(124,58,237,.95);font-family:'Space Mono',monospace;font-weight:700;font-size:20px;text-align:center}
     .chords{color:#fde68a;font-family:'Space Mono',monospace;font-size:24px;margin-bottom:16px}
     .next{position:fixed;bottom:24px;left:32px;right:32px;color:#94a3b8;font-family:'Space Mono',monospace;font-size:18px;border-top:1px solid #2d2d3d;padding-top:12px}
   </style></head><body>
+  <div id="bgLayer"></div><div id="bgDim"></div>
   <div id="wrap"><div id="box"></div></div>
   <script>
     const mode = ${JSON.stringify(mode)};
+    let lastMediaKey = '';
     function paint(s){
-      const w=document.getElementById('wrap'), b=document.getElementById('box');
-      if(!s || s.black){ w.className=''; b.innerHTML=''; if(mode!=='overlay') document.body.style.background='#000'; return; }
+      const w=document.getElementById('wrap'), b=document.getElementById('box'), bg=document.getElementById('bgLayer'), dim=document.getElementById('bgDim');
+      if(!s || s.black){ w.className=''; b.innerHTML=''; bg.innerHTML=''; lastMediaKey=''; if(mode!=='overlay') document.body.style.background='#000'; return; }
+      if(mode !== 'overlay'){
+        const mKey = (s.mediaUrl||'')+'|'+(s.mediaKind||'')+'|'+(s.bg||'');
+        if(mKey !== lastMediaKey){
+          lastMediaKey = mKey;
+          if(s.mediaUrl && s.mediaKind === 'VIDEO') bg.innerHTML = '<video src="'+s.mediaUrl+'" autoplay muted loop playsinline></video>';
+          else if(s.mediaUrl) bg.innerHTML = '<img src="'+s.mediaUrl+'" alt=""/>';
+          else if(s.bg === 'bg-ocean') bg.innerHTML = '<div style="width:100%;height:100%;background:radial-gradient(circle at 30% 20%,#1d4ed8,#081326 80%)"></div>';
+          else if(s.bg === 'bg-amber') bg.innerHTML = '<div style="width:100%;height:100%;background:radial-gradient(circle at 25% 20%,#9a3412,#1b1116 80%)"></div>';
+          else if(s.bg === 'bg-dotgrid') bg.innerHTML = '<div style="width:100%;height:100%;background:#131317;background-image:radial-gradient(rgba(167,139,250,.35) 1.5px,transparent 1.5px);background-size:22px 22px"></div>';
+          else if(s.bg === 'bg-violet') bg.innerHTML = '<div style="width:100%;height:100%;background:radial-gradient(circle at 25% 20%,#4c1d95,#12101c 75%)"></div>';
+          else bg.innerHTML = '';
+        }
+        dim.style.background = s.mediaUrl ? 'rgba(10,10,16,'+(s.mediaDim ?? 0.35)+')' : 'transparent';
+      } else { bg.innerHTML=''; dim.style.background='transparent'; }
       const useLt = mode==='overlay' && s.lowerThird;
       w.className = useLt ? 'lt' : '';
       let h = '';
@@ -297,7 +335,7 @@ function startBridgeServer() {
         if(s.slide?.chords) h += '<div class="chords">CHORDS: '+s.slide.chords+'</div>';
       }
       if(!s.clearText && s.slide){
-        h += '<div class="txt">'+(s.slide.text||'').replace(/[<>]/g,'')+'</div>';
+        h += '<div class="txt" style="'+(s.fontFamily ? 'font-family:'+s.fontFamily+';' : '')+'">'+(s.slide.text||'').replace(/[<>]/g,'')+'</div>';
         if(s.slide.ref) h += '<div class="ref">'+(s.slide.ref||'').replace(/[<>]/g,'')+'</div>';
       }
       if(mode==='stage' && s.nextSlide){
@@ -466,14 +504,14 @@ app.whenReady().then(() => {
   setInterval(() => getLyricsIndex(true).catch(() => {}), LYRICS_TTL_MS);
 });
 
-ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, limit = 250, refresh = false }) => {
+ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, limit = 500, refresh = false }) => {
   const songs = await getLyricsIndex(Boolean(refresh));
   const tokens = String(q).trim().toLowerCase().split(/\s+/).filter(Boolean);
   const langF = String(lang || 'all').toLowerCase();
   const matched = songs.filter((s) => {
     if (langF !== 'all' && s.lang !== langF) return false;
     if (!tokens.length) return true;
-    const hay = `${s.title} ${s.slug}`.toLowerCase();
+    const hay = `${s.title} ${s.alt || ''} ${s.slug}`.toLowerCase();
     return tokens.every((t) => hay.includes(t));
   });
   return {
@@ -484,40 +522,31 @@ ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, li
   };
 });
 
-ipcMain.handle('lyrics:song', async (_, { url }) => {
+ipcMain.handle('lyrics:song', async (_, { url, linesPerSlide = 2 }) => {
   const parsed = new URL(url);
   if (parsed.protocol !== 'https:' || parsed.hostname !== 'christianlyricz.com') {
     throw new Error('Only christianlyricz.com song URLs allowed');
   }
-  const safeKey = parsed.pathname.replace(/[^a-z0-9_-]+/gi, '_') + '.json';
-  const cacheFile = path.join(getCacheDir('songs'), safeKey);
-  try {
-    const resp = await fetch(parsed.toString(), { headers: { 'User-Agent': 'ReeluxPresenterDesktop/1.0' } });
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-    const html = await resp.text();
-    const titleM = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
-    const title = titleM ? decodeHtml(titleM[1].replace(/<[^>]+>/g, '').trim()) : slugToTitle(parsed.pathname);
-    const secM = html.match(/<section[^>]*>([\s\S]*?)<\/section>/i);
-    const scope = secM ? secM[1] : html;
-    const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi;
-    const lines = [];
-    let pm;
-    while ((pm = pRe.exec(scope)) !== null) {
-      const clean = decodeHtml(pm[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
-      if (clean) clean.split('\n').forEach((ln) => { if (ln.trim()) lines.push(ln.trim()); });
-    }
-    const slides = [];
-    for (let i = 0; i < lines.length; i += 4) {
-      slides.push({ label: `V${slides.length + 1}`, text: lines.slice(i, i + 4).join('\n'), ref: title, chords: '' });
-    }
-    const result = { title, slides, cachedOffline: true };
-    if (slides.length) writeJsonCache(cacheFile, result);
-    return result;
-  } catch (err) {
-    const offline = readJsonCache(cacheFile);
-    if (offline) return { ...offline, fromOfflineCache: true };
-    throw err;
+  const perSlide = Math.max(1, Math.min(6, Number(linesPerSlide) || 2));
+  const resp = await fetch(parsed.toString(), { headers: { 'User-Agent': 'ReeluxPresenterDesktop/1.0' } });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const html = await resp.text();
+  const titleM = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+  const title = titleM ? decodeHtml(titleM[1].replace(/<[^>]+>/g, '').trim()) : slugToTitle(parsed.pathname);
+  const secM = html.match(/<section[^>]*>([\s\S]*?)<\/section>/i);
+  const scope = secM ? secM[1] : html;
+  const pRe = /<p[^>]*>([\s\S]*?)<\/p>/gi;
+  const lines = [];
+  let pm;
+  while ((pm = pRe.exec(scope)) !== null) {
+    const clean = decodeHtml(pm[1].replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '')).trim();
+    if (clean) clean.split('\n').forEach((ln) => { if (ln.trim()) lines.push(ln.trim()); });
   }
+  const slides = [];
+  for (let i = 0; i < lines.length; i += perSlide) {
+    slides.push({ label: `S${slides.length + 1}`, text: lines.slice(i, i + perSlide).join('\n'), ref: title, chords: '' });
+  }
+  return { title, slides, liveFetched: true };
 });
 
 ipcMain.handle('bible:chapter', async (_, { translation = 'tel_irv', book = 'JHN', chapter = 3 }) => {
