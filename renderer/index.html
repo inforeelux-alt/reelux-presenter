@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Reelux.presenter</title>
+  <style>
+    :root {
+      --bg: #131317;
+      --surface: #1b1b21;
+      --panel: #15151b;
+      --ink: #ffffff;
+      --muted: #9898b0;
+      --border: #2f2f3f;
+      --violet: #8b5cf6;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --cyan: #06b6d4;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      background-image: radial-gradient(#2d2d3d 1.2px, transparent 1.2px);
+      background-size: 24px 24px;
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    .toolbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: #0e0e13; border-bottom: 1.5px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 800; font-size: 15px; letter-spacing: 0.02em; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--violet); box-shadow: 0 0 10px var(--violet); }
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 10px; border-radius: 99px;
+      background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7; font-size: 11px; font-weight: 700;
+    }
+    .sync-dot { width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 8px #10b981; }
+    .tbar-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn {
+      padding: 6px 11px; border-radius: 9px;
+      border: 1.5px solid var(--border); border-bottom: 3px solid #09090d;
+      background: #23232e; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { border-color: #a78bfa; background: #2c2c3a; }
+    .btn:active { transform: translateY(2px); border-bottom-width: 1px; }
+    .btn.pri { background: var(--violet); border-color: #c4b5fd; border-bottom-color: #5b21b6; }
+    .btn.em { background: var(--emerald); border-color: #6ee7b7; border-bottom-color: #065f46; color: #03150d; }
+    .btn.active { background: var(--violet); border-color: #c4b5fd; }
+    .btn.danger.active { background: var(--rose); border-color: #fda4af; border-bottom-color: #881337; }
+    .shell {
+      flex: 1; min-height: 0;
+      display: grid;
+      grid-template-rows: minmax(0, 1fr) 250px;
+      gap: 10px;
+      padding: 10px;
+    }
+    .top-grid {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr) 330px;
+      gap: 10px;
+      min-height: 0;
+    }
+    .pane {
+      background: var(--surface);
+      border: 1.5px solid var(--border); border-bottom: 3px solid #09090d;
+      border-radius: 14px; display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+    }
+    .pane-hd {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+      background: var(--panel); border-bottom: 2px solid var(--violet);
+    }
+    .pane.cues .pane-hd { border-bottom-color: var(--violet); background: #1d182b; }
+    .pane.slides .pane-hd { border-bottom-color: var(--blue); background: #151d2e; }
+    .pane.monitors .pane-hd { border-bottom-color: var(--emerald); background: #14231e; }
+    .pane.library .pane-hd { border-bottom-color: var(--amber); background: #231d13; }
+    .pane-bd { flex: 1; overflow-y: auto; padding: 9px; display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+    .cue-row {
+      width: 100%; text-align: left; padding: 8px 10px; border-radius: 9px;
+      border: 1px solid var(--border); background: #14141a; color: #fff; cursor: pointer;
+      display: flex; flex-direction: column; gap: 2px;
+    }
+    .cue-row.active { background: var(--violet); border-color: #c4b5fd; }
+    .cue-meta { font-size: 9px; font-weight: 700; opacity: 0.78; text-transform: uppercase; }
+    .cue-name { font-size: 12.5px; font-weight: 700; }
+    .slide-grid {
+      display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 9px;
+    }
+    .slide-card {
+      position: relative; aspect-ratio: 16 / 9; border-radius: 10px;
+      border: 2px solid var(--border); background: linear-gradient(135deg, #211b3b, #111829);
+      color: #fff; padding: 10px; display: flex; align-items: center; justify-content: center;
+      text-align: center; font-size: 12px; font-weight: 600; line-height: 1.35; cursor: pointer;
+    }
+    .slide-card.active { border-color: var(--emerald); box-shadow: 0 0 0 2px rgba(16,185,129,.35); }
+    .tag { position: absolute; top: 5px; left: 6px; padding: 2px 6px; border-radius: 5px; background: rgba(0,0,0,.6); font-size: 9px; font-weight: 700; }
+    .preview-box {
+      aspect-ratio: 16 / 9; width: 100%; border-radius: 10px; border: 1.5px solid var(--border);
+      background: linear-gradient(135deg, #271a4c, #0f172a 60%, #0d2b2b);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      text-align: center; padding: 12px; font-size: 13px; font-weight: 700; white-space: pre-line; position: relative;
+    }
+    .preview-box.black { background: #000; }
+    .conf-box {
+      padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border);
+      background: #0d0d12; font-size: 11px; line-height: 1.45;
+    }
+    .lib-tabs { display: flex; gap: 6px; }
+    .lib-split { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 10px; flex: 1; min-height: 0; }
+    .verse-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; overflow-y: auto; align-content: start; }
+    .verse-btn {
+      text-align: left; padding: 7px 9px; border-radius: 8px;
+      border: 1px solid var(--border); background: #131319; color: #fff; font-size: 11.5px; cursor: pointer;
+    }
+    .verse-btn:hover { border-color: var(--emerald); background: #16241f; }
+    input, select, textarea {
+      background: #101015; border: 1px solid var(--border); border-radius: 8px;
+      color: #fff; padding: 6px 8px; font-size: 12px; width: 100%;
+    }
+    .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.72); display: none; place-items: center; z-index: 50; }
+    .modal-bg.open { display: grid; }
+    .modal { width: 420px; background: var(--surface); border: 1.5px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="brand"><span class="dot"></span>REELUX<span style="color:#a78bfa;">.PRESENTER</span></div>
+      <span class="sync-pill" id="streamSyncPill" title="Live broadcast bridge active at http://127.0.0.1:47390/overlay">
+        <span class="sync-dot"></span>Stream Auto-Sync :47390
+      </span>
+    </div>
+    <div class="tbar-group">
+      <button class="btn" id="prevBtn">← Prev</button>
+      <button class="btn" id="nextBtn">Next →</button>
+      <button class="btn active" id="ltBtn">Lower-Third Sync</button>
+      <button class="btn danger" id="clearBtn">Clear Text</button>
+      <button class="btn danger" id="blackBtn">Black</button>
+      <button class="btn em" id="audBtn">Audience Display</button>
+      <button class="btn" id="stgBtn">Stage Monitor</button>
+      <button class="btn" id="wifiBtn">Phone Remote</button>
+      <button class="btn pri" id="reSyncBtn">Sync to Reelux.stream</button>
+    </div>
+  </header>
+
+  <div class="shell">
+    <div class="top-grid">
+      <!-- Service Cues -->
+      <section class="pane cues">
+        <div class="pane-hd">
+          <span>Service Cues</span>
+          <button class="btn" id="addCueBtn" style="padding:3px 8px;">+ Add</button>
+        </div>
+        <div class="pane-bd" id="cueList"></div>
+      </section>
+
+      <!-- Center Slide Grid -->
+      <section class="pane slides">
+        <div class="pane-hd">
+          <span id="slideDeckHd">Slides</span>
+          <span id="clockEl">00:00:00</span>
+        </div>
+        <div class="pane-bd">
+          <div class="slide-grid" id="slideGrid"></div>
+        </div>
+      </section>
+
+      <!-- Right Dual Output Preview -->
+      <section class="pane monitors">
+        <div class="pane-hd"><span>Live Output &amp; Stage</span></div>
+        <div class="pane-bd">
+          <div style="font-size:10px;color:var(--muted);font-weight:700;">AUDIENCE &amp; REELUX.STREAM</div>
+          <div class="preview-box" id="audPreview"></div>
+          <div style="font-size:10px;color:var(--muted);font-weight:700;margin-top:4px;">STAGE CONFIDENCE MONITOR</div>
+          <div class="conf-box" id="confBox"></div>
+          <div style="display:flex;gap:6px;margin-top:auto;">
+            <input id="alertIn" placeholder="Stage alert banner..." />
+            <button class="btn" id="alertBtn">Show</button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Bottom WorshipTools-Style Resource Drawer: Live Songs & Multi-Lang Bible -->
+    <section class="pane library">
+      <div class="pane-hd">
+        <div class="lib-tabs">
+          <button class="btn active" data-tab="songs">Songs (Telugu · Hindi · English)</button>
+          <button class="btn" data-tab="bible">Scripture Bible (Multi-Language)</button>
+        </div>
+        <span id="libStatus" style="font-size:10px;color:#fde68a;">Ready</span>
+      </div>
+      <div class="pane-bd">
+        <div id="tabSongs" class="lib-split">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;gap:6px;">
+              <input id="songQ" placeholder="Search Telugu, Hindi, English songs..." />
+              <button class="btn" id="songSyncBtn">Sync</button>
+            </div>
+            <div style="display:flex;gap:4px;">
+              <button class="btn active" data-slang="all" style="flex:1;">All</button>
+              <button class="btn" data-slang="te" style="flex:1;">తెలుగు</button>
+              <button class="btn" data-slang="hi" style="flex:1;">हिन्दी</button>
+              <button class="btn" data-slang="en" style="flex:1;">English</button>
+            </div>
+            <div id="songCount" style="font-size:10.5px;color:var(--muted);">Loading christianlyricz.com catalog…</div>
+          </div>
+          <div class="verse-grid" id="songGrid"></div>
+        </div>
+
+        <div id="tabBible" class="lib-split" style="display:none;">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <select id="bibleLang">
+              <option value="tel_irv">తెలుగు — Telugu IRV</option>
+              <option value="tel_wp">తెలుగు — Telugu Wordproject</option>
+              <option value="tel_otsa">తెలుగు — Telugu OTSA</option>
+              <option value="eng_kjv">English — KJV</option>
+              <option value="BSB">English — BSB</option>
+              <option value="ENGWEBP">English — WEB</option>
+              <option value="HINIRV">हिन्दी — Hindi IRV</option>
+              <option value="hin_hsb">हिन्दी — Hindi Standard</option>
+              <option value="tam_irv">தமிழ் — Tamil IRV</option>
+              <option value="mal_irv">മലയാളം — Malayalam IRV</option>
+              <option value="kan_irv">ಕನ್ನಡ — Kannada IRV</option>
+            </select>
+            <div style="display:flex;gap:6px;">
+              <select id="bibleBook" style="flex:1;"></select>
+              <input id="bibleCh" type="number" min="1" max="150" value="3" style="width:68px;" />
+              <button class="btn em" id="bibleLoadBtn">Load</button>
+            </div>
+            <div id="bibleCount" style="font-size:10.5px;color:var(--muted);">Select language &amp; chapter</div>
+          </div>
+          <div class="verse-grid" id="bibleGrid"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-bg" id="addModal">
+    <div class="modal">
+      <div style="font-weight:800;font-size:15px;">Add Song / Scripture / Slide</div>
+      <select id="mType"><option value="SONG">Song</option><option value="SCRIPTURE">Scripture</option><option value="SLIDE">Announcement</option></select>
+      <input id="mTitle" placeholder="Title" />
+      <textarea id="mBody" rows="5" placeholder="Blank line separates each slide..."></textarea>
+      <input id="mChords" placeholder="Chords (e.g. C  G  Am  F)" />
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn" id="mCancel">Cancel</button>
+        <button class="btn pri" id="mSave">Add to Cues</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="wifiModal">
+    <div class="modal">
+      <div style="font-weight:800;font-size:15px;">Phone Wi-Fi Remote Control</div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.45;">Open this link on any phone or tablet connected to the <strong>same Wi-Fi</strong> to control slides live:</div>
+      <div id="wifiUrlBox" style="padding:10px;border-radius:8px;background:#0e0e13;border:1px solid var(--border);font-family:monospace;font-size:13px;color:#6ee7b7;word-break:break-all;">Loading…</div>
+      <div id="stageUrlBox" style="font-size:11px;color:#c4b5fd;word-break:break-all;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button class="btn pri" id="wifiClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const api = window.reeluxPresenter;
+    const STORAGE = 'reelux_presenter_desktop_cues_v1';
+    const BOOKS = [
+      ['GEN','Genesis'],['EXO','Exodus'],['LEV','Leviticus'],['NUM','Numbers'],['DEU','Deuteronomy'],
+      ['JOS','Joshua'],['JDG','Judges'],['RUT','Ruth'],['1SA','1 Samuel'],['2SA','2 Samuel'],
+      ['1KI','1 Kings'],['2KI','2 Kings'],['PSA','Psalms'],['PRO','Proverbs'],['ISA','Isaiah'],
+      ['MAT','Matthew'],['MRK','Mark'],['LUK','Luke'],['JHN','John'],['ACT','Acts'],
+      ['ROM','Romans'],['1CO','1 Corinthians'],['GAL','Galatians'],['EPH','Ephesians'],
+      ['PHP','Philippians'],['COL','Colossians'],['HEB','Hebrews'],['JAS','James'],['REV','Revelation'],
+    ];
+    document.getElementById('bibleBook').innerHTML = BOOKS.map(([c,n]) => `<option value="${c}" ${c==='JHN'?'selected':''}>${n}</option>`).join('');
+
+    let cues = [
+      { id: 'c1', type: 'SLIDE', title: 'Welcome Screen', slides: [{ label: 'INTRO', text: 'WELCOME\nWe are glad you are here', ref: 'Live Service', chords: '' }] },
+      { id: 'c2', type: 'SONG', title: 'Grace & Light', slides: [
+        { label: 'V1', text: 'When morning breaks across the sky\nYour faithfulness will never fade', ref: 'Grace & Light', chords: 'C   G   Am   F' },
+        { label: 'CHORUS', text: 'Lift every voice, shine every light\nForever standing in Your grace', ref: 'Grace & Light', chords: 'F   C   G   Am' },
+      ]},
+      { id: 'c3', type: 'SCRIPTURE', title: 'John 3:16', slides: [{ label: 'V16', text: 'For God so loved the world,\nthat he gave his only begotten Son...', ref: 'John 3:16', chords: '' }] },
+    ];
+    try { const s = JSON.parse(localStorage.getItem(STORAGE) || 'null'); if (Array.isArray(s) && s.length) cues = s; } catch {}
+
+    let st = { cueIdx: 0, slideIdx: 0, lowerThird: true, black: false, clearText: false, alertText: '', showAlert: false };
+    let songLang = 'all';
+
+    function render() {
+      const cue = cues[st.cueIdx] || cues[0];
+      const slide = cue.slides[st.slideIdx] || cue.slides[0];
+      const nextSlide = cue.slides[st.slideIdx + 1] || cues[(st.cueIdx + 1) % cues.length]?.slides[0] || null;
+
+      document.getElementById('cueList').innerHTML = cues.map((c,i) => `
+        <button class="cue-row ${i===st.cueIdx?'active':''}" data-c="${i}">
+          <span class="cue-meta">${c.type} · ${c.slides.length} slides</span>
+          <span class="cue-name">${c.title.replace(/[<>]/g,'')}</span>
+        </button>`).join('');
+      document.getElementById('slideDeckHd').textContent = `${cue.title} (${cue.type})`;
+      document.getElementById('slideGrid').innerHTML = cue.slides.map((s,i) => `
+        <button class="slide-card ${i===st.slideIdx?'active':''}" data-s="${i}">
+          <span class="tag">${s.label}</span>
+          <span>${s.text.replace(/[<>]/g,'').replace(/\n/g,'<br/>')}</span>
+        </button>`).join('');
+
+      const aud = document.getElementById('audPreview');
+      aud.className = `preview-box ${st.black?'black':''}`;
+      aud.innerHTML = st.black || st.clearText ? '' : `<div>${(slide?.text||'').replace(/[<>]/g,'')}</div>${slide?.ref?`<div style="font-size:10px;color:#6ee7b7;margin-top:6px;">${slide.ref}</div>`:''}`;
+
+      document.getElementById('confBox').innerHTML = `
+        ${slide?.chords ? `<div style="color:#fde68a;font-weight:700;">CHORDS: ${slide.chords}</div>` : ''}
+        <div style="font-weight:700;">${(slide?.text||'').replace(/[<>]/g,'').replace(/\n/g,' / ')}</div>
+        <div style="color:var(--muted);margin-top:4px;font-size:10px;">NEXT: ${(nextSlide?.text||'End').replace(/[<>]/g,'').replace(/\n/g,' / ')}</div>`;
+
+      document.getElementById('ltBtn').classList.toggle('active', st.lowerThird);
+      document.getElementById('clearBtn').classList.toggle('active', st.clearText);
+      document.getElementById('blackBtn').classList.toggle('active', st.black);
+
+      document.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { st.cueIdx = Number(b.dataset.c); st.slideIdx = 0; render(); });
+      document.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => { st.slideIdx = Number(b.dataset.s); st.black = false; st.clearText = false; render(); });
+
+      api.publishLive({
+        cueTitle: cue.title,
+        slideIdx: st.slideIdx,
+        slides: cue.slides,
+        slide,
+        nextSlide,
+        lowerThird: st.lowerThird,
+        black: st.black,
+        clearText: st.clearText,
+        alertText: st.alertText,
+        showAlert: st.showAlert,
+      });
+    }
+
+    const step = (d) => {
+      const c = cues[st.cueIdx];
+      let n = st.slideIdx + d;
+      if (n >= c.slides.length) { st.cueIdx = (st.cueIdx + 1) % cues.length; st.slideIdx = 0; }
+      else if (n < 0) { st.cueIdx = (st.cueIdx - 1 + cues.length) % cues.length; st.slideIdx = cues[st.cueIdx].slides.length - 1; }
+      else st.slideIdx = n;
+      render();
+    };
+
+    document.getElementById('prevBtn').onclick = () => step(-1);
+    document.getElementById('nextBtn').onclick = () => step(1);
+    document.getElementById('ltBtn').onclick = () => { st.lowerThird = !st.lowerThird; render(); };
+    document.getElementById('clearBtn').onclick = () => { st.clearText = !st.clearText; render(); };
+    document.getElementById('blackBtn').onclick = () => { st.black = !st.black; render(); };
+    document.getElementById('audBtn').onclick = async () => { const on = await api.toggleAudienceDisplay(); document.getElementById('audBtn').classList.toggle('active', on); };
+    document.getElementById('stgBtn').onclick = async () => { const on = await api.toggleStageDisplay(); document.getElementById('stgBtn').classList.toggle('active', on); };
+    document.getElementById('wifiBtn').onclick = async () => {
+      const info = await api.getStatus();
+      document.getElementById('wifiUrlBox').textContent = info.remoteUrl || 'http://127.0.0.1:47390/remote';
+      document.getElementById('stageUrlBox').textContent = `Wireless Stage View: ${info.stageUrl || ''}`;
+      document.getElementById('wifiModal').classList.add('open');
+    };
+    document.getElementById('wifiClose').onclick = () => document.getElementById('wifiModal').classList.remove('open');
+    api.onRemoteCommand((cmd) => {
+      if (!cmd || !cmd.action) return;
+      if (cmd.action === 'next') step(1);
+      else if (cmd.action === 'prev') step(-1);
+      else if (cmd.action === 'clear') { st.clearText = !st.clearText; render(); }
+      else if (cmd.action === 'black') { st.black = !st.black; render(); }
+      else if (cmd.action === 'nextCue') { st.cueIdx = (st.cueIdx + 1) % cues.length; st.slideIdx = 0; render(); }
+      else if (cmd.action === 'prevCue') { st.cueIdx = (st.cueIdx - 1 + cues.length) % cues.length; st.slideIdx = 0; render(); }
+      else if (cmd.action === 'goto' && Number.isInteger(cmd.index)) {
+        const len = cues[st.cueIdx]?.slides?.length || 1;
+        st.slideIdx = Math.max(0, Math.min(len - 1, cmd.index));
+        st.black = false; st.clearText = false;
+        render();
+      }
+    });
+    document.getElementById('reSyncBtn').onclick = async () => {
+      const res = await api.syncToStream();
+      document.getElementById('libStatus').textContent = `Synced to ${res.updatedScenes} Reelux.stream scene(s)`;
+    };
+    document.getElementById('alertBtn').onclick = (e) => {
+      st.alertText = document.getElementById('alertIn').value.trim();
+      st.showAlert = !st.showAlert && !!st.alertText;
+      e.target.textContent = st.showAlert ? 'Hide' : 'Show';
+      render();
+    };
+    document.getElementById('addCueBtn').onclick = () => document.getElementById('addModal').classList.add('open');
+    document.getElementById('mCancel').onclick = () => document.getElementById('addModal').classList.remove('open');
+    document.getElementById('mSave').onclick = () => {
+      const title = document.getElementById('mTitle').value.trim();
+      const body = document.getElementById('mBody').value.trim();
+      if (!title || !body) return;
+      const slides = body.split(/\n\s*\n/).map((t, i) => ({ label: `S${i+1}`, text: t.trim(), ref: title, chords: document.getElementById('mChords').value.trim() }));
+      cues.push({ id: `c-${Date.now()}`, type: document.getElementById('mType').value, title, slides });
+      localStorage.setItem(STORAGE, JSON.stringify(cues));
+      st.cueIdx = cues.length - 1; st.slideIdx = 0;
+      document.getElementById('addModal').classList.remove('open');
+      render();
+    };
+
+    document.querySelectorAll('[data-tab]').forEach((b) => {
+      b.onclick = () => {
+        const t = b.dataset.tab;
+        document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
+        document.getElementById('tabSongs').style.display = t === 'songs' ? '' : 'none';
+        document.getElementById('tabBible').style.display = t === 'bible' ? '' : 'none';
+        if (t === 'bible' && !document.getElementById('bibleGrid').innerHTML) loadBible();
+      };
+    });
+
+    async function searchSongs(refresh = false) {
+      const q = document.getElementById('songQ').value.trim();
+      document.getElementById('songCount').textContent = refresh ? 'Syncing christianlyricz.com…' : 'Searching…';
+      try {
+        const res = await api.searchLyrics(q, songLang, refresh);
+        document.getElementById('songCount').textContent = `${res.matched} matches · ${res.total} total live songs`;
+        document.getElementById('libStatus').textContent = `${res.total} songs auto-synced`;
+        document.getElementById('songGrid').innerHTML = res.results.map((s) => `
+          <button class="verse-btn" data-url="${s.url.replace(/"/g,'&quot;')}">
+            <strong style="color:#c4b5fd;">[${s.lang.toUpperCase()}]</strong> ${s.title.replace(/[<>]/g,'')}
+          </button>`).join('');
+        document.querySelectorAll('[data-url]').forEach((b) => {
+          b.onclick = async () => {
+            document.getElementById('libStatus').textContent = 'Loading song lyrics…';
+            const song = await api.fetchSong(b.dataset.url);
+            cues.push({ id: `s-${Date.now()}`, type: 'SONG', title: song.title, slides: song.slides });
+            localStorage.setItem(STORAGE, JSON.stringify(cues));
+            st.cueIdx = cues.length - 1; st.slideIdx = 0; st.black = false; st.clearText = false;
+            document.getElementById('libStatus').textContent = `Live: ${song.title}`;
+            render();
+          };
+        });
+      } catch (e) {
+        document.getElementById('songCount').textContent = e.message;
+      }
+    }
+
+    document.querySelectorAll('[data-slang]').forEach((b) => {
+      b.onclick = () => {
+        songLang = b.dataset.slang;
+        document.querySelectorAll('[data-slang]').forEach((x) => x.classList.toggle('active', x === b));
+        searchSongs();
+      };
+    });
+    let qTimer = null;
+    document.getElementById('songQ').addEventListener('input', () => { clearTimeout(qTimer); qTimer = setTimeout(() => searchSongs(), 200); });
+    document.getElementById('songSyncBtn').onclick = () => searchSongs(true);
+
+    async function loadBible() {
+      const lang = document.getElementById('bibleLang').value;
+      const book = document.getElementById('bibleBook').value;
+      const chNum = Math.max(1, Number(document.getElementById('bibleCh').value || 1));
+      document.getElementById('bibleCount').textContent = 'Loading chapter…';
+      try {
+        const res = await api.loadBible(lang, book, chNum);
+        document.getElementById('bibleCount').textContent = `${res.bookName} ${res.chapter} · ${res.verses.length} verses`;
+        document.getElementById('bibleGrid').innerHTML = res.verses.map((v, i) => `
+          <button class="verse-btn" data-vi="${i}"><strong style="color:#6ee7b7;">${v.number}</strong> ${v.text.replace(/[<>]/g,'')}</button>`).join('');
+        document.querySelectorAll('[data-vi]').forEach((b) => {
+          b.onclick = () => {
+            const v = res.verses[Number(b.dataset.vi)];
+            const title = `${res.bookName} ${res.chapter}`;
+            cues.push({ id: `v-${Date.now()}`, type: 'SCRIPTURE', title, slides: [{ label: `V${v.number}`, text: v.text, ref: `${title}:${v.number}`, chords: '' }] });
+            localStorage.setItem(STORAGE, JSON.stringify(cues));
+            st.cueIdx = cues.length - 1; st.slideIdx = 0; st.black = false; st.clearText = false;
+            render();
+          };
+        });
+      } catch (e) {
+        document.getElementById('bibleCount').textContent = e.message;
+      }
+    }
+    document.getElementById('bibleLoadBtn').onclick = loadBible;
+    document.getElementById('bibleLang').onchange = loadBible;
+    document.getElementById('bibleBook').onchange = () => { document.getElementById('bibleCh').value = 1; loadBible(); };
+
+    window.addEventListener('keydown', (e) => {
+      if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); step(1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+    });
+    setInterval(() => { document.getElementById('clockEl').textContent = new Date().toLocaleTimeString(); }, 1000);
+    render();
+    searchSongs();
+  </script>
+</body>
+</html>
