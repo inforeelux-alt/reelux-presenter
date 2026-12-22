@@ -84,10 +84,10 @@ function slugToTitle(slug = '') {
 }
 
 function detectLang(text = '', slug = '') {
-  if (/[\u0C00-\u0C7F]/.test(text) || /telugu|andhra|keerthan|kraisthava|yesayya|prabhuva|yehova/i.test(slug)) {
+  if (/[\u0C00-\u0C7F]/.test(text) || /telugu|andhra|keerthan|kraisthava|yesayya|yesuni|prabhuva|yehova|devuni|sthotram|prema|krupa/i.test(slug)) {
     return 'te';
   }
-  if (/[\u0900-\u097F]/.test(text) || /hindi|yeshu|masih|prabhu-ji|aaradhana|stuti/i.test(slug)) {
+  if (/[\u0900-\u097F]/.test(text) || /hindi|yeshu|masih|prabhu|aaradhana|stuti|mahima|pyaar|tere|mere|tu-hi|daya|chattan|bhajan|geet/i.test(slug)) {
     return 'hi';
   }
   return 'en';
@@ -466,7 +466,7 @@ app.whenReady().then(() => {
   setInterval(() => getLyricsIndex(true).catch(() => {}), LYRICS_TTL_MS);
 });
 
-ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', refresh = false }) => {
+ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', offset = 0, limit = 250, refresh = false }) => {
   const songs = await getLyricsIndex(Boolean(refresh));
   const tokens = String(q).trim().toLowerCase().split(/\s+/).filter(Boolean);
   const langF = String(lang || 'all').toLowerCase();
@@ -476,7 +476,12 @@ ipcMain.handle('lyrics:search', async (_, { q = '', lang = 'all', refresh = fals
     const hay = `${s.title} ${s.slug}`.toLowerCase();
     return tokens.every((t) => hay.includes(t));
   });
-  return { total: songs.length, matched: matched.length, results: matched.slice(0, 60) };
+  return {
+    total: songs.length,
+    matched: matched.length,
+    hasMore: offset + limit < matched.length,
+    results: matched.slice(offset, offset + limit),
+  };
 });
 
 ipcMain.handle('lyrics:song', async (_, { url }) => {
