@@ -789,7 +789,7 @@ const faq = [
     { id: "https://youtu.be/wGbSi3cBCTk", name: "How to Play Youtube Videos", icon: "youtube" },
     { id: "https://youtu.be/FDoauL0p-9A", name: "Add Automation", icon: "youtube" },
     { id: "https://youtu.be/6sfXbmCEkww", name: "Overlay Timers", icon: "youtube" },
-    { id: "https://youtu.be/3hQDgP4hdZw", name: "How to Add Slide Notes in Freeshow", icon: "youtube" },
+    { id: "https://youtu.be/3hQDgP4hdZw", name: "How to Add Slide Notes in Reelux.presenter", icon: "youtube" },
     { id: "https://youtu.be/yaBPnKsT8QU", name: "How to Edit Templates", icon: "youtube" },
     { id: "https://youtu.be/7Ykl-E_DIsE", name: "Understanding Media", icon: "youtube" },
     { id: "https://youtu.be/_D7BdZczAwA", name: "Build an Entire Service Presentation", icon: "youtube" },

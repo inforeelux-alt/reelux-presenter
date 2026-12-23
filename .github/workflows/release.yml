@@ -1,13 +1,17 @@
 name: Release Reelux.presenter
+
 on:
   push:
     branches:
-      - "main"
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   publish_windows:
-    name: "Build & Publish Windows"
+    name: "Build Reelux.presenter (Windows x64)"
     runs-on: windows-2022
 
     steps:
@@ -19,16 +23,31 @@ jobs:
         with:
           node-version: 22
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Configure Git HTTPS rewrite
+        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 
-      - name: Build and release app
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run build && npx electron-builder --config config/building/electron-builder.yaml --win nsis --publish always
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
+
+      - name: Build and package Windows NSIS
+        run: npm run build && npx electron-builder --config config/building/electron-builder.yaml --win nsis --publish never
+
+      - name: Rename Windows installer
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem -Path dist -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $exe) { throw "Windows installer not found" }
+          Copy-Item $exe.FullName "Reelux.presenter-Windows-x64.exe"
+          Get-Item "Reelux.presenter-Windows-x64.exe"
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reelux.presenter-Windows-x64
+          path: Reelux.presenter-Windows-x64.exe
 
   publish_mac:
-    name: "Build & Publish macOS"
+    name: "Build Reelux.presenter (macOS arm64)"
     runs-on: macos-latest
 
     steps:
@@ -45,10 +64,53 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install dependencies
-        run: npm ci
+      - name: Configure Git HTTPS rewrite
+        run: git config --global url."https://github.com/".insteadOf "ssh://git@github.com/"
 
-      - name: Build and release app
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: npm run build && npx electron-builder --config config/building/electron-builder.yaml --mac dmg zip --publish always
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund --fetch-retries=5 --fetch-timeout=300000
+
+      - name: Build and package macOS app & DMG
+        run: |
+          npm run build
+          npx electron-builder --config config/building/electron-builder.yaml --mac dir --arm64 --publish never
+          STAGE=$(mktemp -d)
+          cp -R dist/mac-arm64/Reelux.presenter.app "$STAGE/"
+          ln -s /Applications "$STAGE/Applications"
+          hdiutil create -volname "Reelux.presenter" -srcfolder "$STAGE" -ov -format ULFO "Reelux.presenter-macOS-arm64.dmg"
+          rm -rf "$STAGE"
+          ls -lh "Reelux.presenter-macOS-arm64.dmg"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Reelux.presenter-macOS-arm64
+          path: Reelux.presenter-macOS-arm64.dmg
+
+  publish_release:
+    name: "Publish Public Download Release"
+    needs: [publish_windows, publish_mac]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download all installers
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Reelux.presenter — Latest Build
+          body: |
+            Standalone **Reelux.presenter** installers with complete multi-output presentation, **ChristianLyricz 4,280+ Telugu/English/Hindi song catalog**, **Any-Network Cloud QR Phone Remote**, and multi-language scripture projection.
+
+            - **macOS (Apple Silicon):** `Reelux.presenter-macOS-arm64.dmg`
+            - **Windows (64-bit):** `Reelux.presenter-Windows-x64.exe`
+          files: |
+            dist/Reelux.presenter-macOS-arm64.dmg
+            dist/Reelux.presenter-Windows-x64.exe
+          prerelease: false
+          make_latest: true

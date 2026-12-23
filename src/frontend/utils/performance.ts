@@ -71,7 +71,7 @@ export function exportPerformanceLog() {
     const url = URL.createObjectURL(blob)
     const a = document.createElement("a")
     a.href = url
-    a.download = `freeshow-performance-${new Date().toISOString().replace(/[:.]/g, "-")}.json`
+    a.download = `reelux-performance-${new Date().toISOString().replace(/[:.]/g, "-")}.json`
     a.click()
     URL.revokeObjectURL(url)
 }
