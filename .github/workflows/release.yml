@@ -90,6 +90,7 @@ jobs:
   publish_release:
     name: "Publish Public Download Release"
     needs: [publish_windows, publish_mac]
+    if: ${{ always() && (needs.publish_windows.result == 'success' || needs.publish_mac.result == 'success') }}
     runs-on: ubuntu-latest
 
     steps:
@@ -110,7 +111,6 @@ jobs:
             - **macOS (Apple Silicon):** `Reelux.presenter-macOS-arm64.dmg`
             - **Windows (64-bit):** `Reelux.presenter-Windows-x64.exe`
           files: |
-            dist/Reelux.presenter-macOS-arm64.dmg
-            dist/Reelux.presenter-Windows-x64.exe
+            dist/Reelux.presenter-*
           prerelease: false
           make_latest: true
