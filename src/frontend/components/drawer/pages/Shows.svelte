@@ -243,6 +243,14 @@
     async function ensureCatalog() {
         if (catalogCache.length) return catalogCache
         try {
+            const { getSongsCatalog } = await import("../../../utils/songsCatalog")
+            const bundled = await getSongsCatalog()
+            if (bundled.length) {
+                catalogCache = bundled
+                return catalogCache
+            }
+        } catch {}
+        try {
             const r = await fetch("./assets/songs-catalog.json")
             if (r.ok) {
                 const data = await r.json()

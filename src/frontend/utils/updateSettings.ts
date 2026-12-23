@@ -388,7 +388,10 @@ const updateList: { [key in SaveListSettings | SaveListSyncedSettings]: any } = 
     overlayCategories: (v: any) => overlayCategories.set(v),
     playerVideos: (v: any) => playerVideos.set(v),
     resized: (v: any) => resized.set(v),
-    scriptures: (v: any) => scriptures.set(v),
+    scriptures: (v: any) => {
+        scriptures.set(v)
+        import("../components/drawer/bible/scripture").then((m) => m.ensureBuiltinScriptures()).catch(() => {})
+    },
     scriptureSettings: (v: any) => scriptureSettings.set(v),
     slidesOptions: (v: any) => slidesOptions.set(v),
     splitLines: (v: any) => splitLines.set(v),

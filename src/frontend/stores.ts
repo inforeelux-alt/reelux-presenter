@@ -51,6 +51,13 @@ export const clipboard: Writable<Clipboard> = writable({ id: null, data: [] })
 export const connections: Writable<{ [key: string]: { [key: string]: { entered?: boolean; active?: string } } }> = writable({})
 export const activePopup: Writable<null | Popups> = writable(null)
 export const activePage: Writable<TopViews> = writable("show")
+export const worshipView: Writable<"live" | "services" | "songs" | "slides" | "media" | "scripture"> = writable("live")
+export const googleAuthUser: Writable<{
+    signedIn: boolean
+    loading?: boolean
+    user: { sub: string; email: string; name: string; picture?: string | null } | null
+    sync: { status: "idle" | "syncing" | "synced" | "error"; lastSyncAt?: number; error?: string; syncedShows?: number; cloudUpdatedAt?: number }
+}> = writable({ signedIn: false, user: null, sync: { status: "idle" } })
 export const contextActive: Writable<boolean> = writable(false)
 export const topContextActive: Writable<boolean> = writable(false)
 export const quickSearchActive: Writable<boolean> = writable(false)
@@ -435,6 +442,8 @@ export const $ = {
     connections,
     activePopup,
     activePage,
+    worshipView,
+    googleAuthUser,
     activeShow,
     activeEdit,
     activeStage,

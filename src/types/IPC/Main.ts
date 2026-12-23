@@ -207,7 +207,13 @@ export enum Main {
     AI_GET_STATUS = "AI_GET_STATUS",
     AI_SETUP = "AI_SETUP",
     AI_SET_KEY = "AI_SET_KEY",
-    AI_LLM_COMPLETE = "AI_LLM_COMPLETE"
+    AI_LLM_COMPLETE = "AI_LLM_COMPLETE",
+    // GOOGLE USER AUTH & CLOUD SYNC
+    GOOGLE_AUTH_STATE = "GOOGLE_AUTH_STATE",
+    GOOGLE_SIGN_IN = "GOOGLE_SIGN_IN",
+    GOOGLE_SIGN_OUT = "GOOGLE_SIGN_OUT",
+    GOOGLE_SYNC_NOW = "GOOGLE_SYNC_NOW",
+    GOOGLE_SYNC_RELOAD = "GOOGLE_SYNC_RELOAD"
 }
 
 export interface MainSendPayloads {
@@ -331,6 +337,11 @@ export interface MainSendPayloads {
     [Main.AI_SETUP]: AiSetupOptions
     [Main.AI_SET_KEY]: { providerId: AIProviderId; key: string }
     [Main.AI_LLM_COMPLETE]: { providerId: AIProviderId; model: string; options: { systemPrompt?: string; prompt: string; jsonSchema?: any; temperature?: number; maxTokens?: number } }
+    [Main.GOOGLE_AUTH_STATE]: undefined
+    [Main.GOOGLE_SIGN_IN]: undefined
+    [Main.GOOGLE_SIGN_OUT]: undefined
+    [Main.GOOGLE_SYNC_NOW]: { mode?: "merge" | "upload" | "download" } | undefined
+    [Main.GOOGLE_SYNC_RELOAD]: undefined
 }
 
 export interface MainReturnPayloads {
@@ -449,6 +460,11 @@ export interface MainReturnPayloads {
     [Main.AI_SETUP]: Promise<boolean>
     [Main.AI_SET_KEY]: Promise<boolean>
     [Main.AI_LLM_COMPLETE]: Promise<{ text: string; error?: string; code?: string; retryAfter?: number }>
+    [Main.GOOGLE_AUTH_STATE]: any
+    [Main.GOOGLE_SIGN_IN]: Promise<any>
+    [Main.GOOGLE_SIGN_OUT]: Promise<any>
+    [Main.GOOGLE_SYNC_NOW]: Promise<any>
+    [Main.GOOGLE_SYNC_RELOAD]: any
 }
 
 ///////////

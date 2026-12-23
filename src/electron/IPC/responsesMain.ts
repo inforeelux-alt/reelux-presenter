@@ -20,6 +20,7 @@ import { openNowPlaying, setPlayingState, unsetPlayingAudio } from "../audio/now
 import { CaptureHelper } from "../capture/CaptureHelper"
 import { getS3PublicConfig, setS3Config } from "../cloud/S3SyncManager"
 import { canSync, getSyncTeams, hasTeamData, markAsNewSync, restoreCloudBackup, syncData } from "../cloud/syncManager"
+import { getGoogleAuthState, googleSignIn, googleSignOut, googleSyncNow, scheduleGoogleSync } from "../cloud/googleUserSync"
 import { ChurchAppsChat } from "../contentProviders/churchApps/ChurchAppsChat"
 import { ContentProviderRegistry } from "../contentProviders/ContentProviderRegistry"
 import { deleteBackup, getBackups, restoreFiles } from "../data/backup"
@@ -91,7 +92,15 @@ export const mainResponses: MainResponses = {
     [Main.SPELLCHECK]: (a) => correctSpelling(a),
     /// //////////////////////
     [Main.GET_CONFIG_DATA]: (data) => config.get(data.key) ?? "",
-    [Main.SAVE]: (a) => save(a),
+    [Main.SAVE]: (a) => {
+        save(a)
+        scheduleGoogleSync(6000)
+    },
+    [Main.GOOGLE_AUTH_STATE]: () => getGoogleAuthState(),
+    [Main.GOOGLE_SIGN_IN]: () => googleSignIn(),
+    [Main.GOOGLE_SIGN_OUT]: () => googleSignOut(),
+    [Main.GOOGLE_SYNC_NOW]: (data) => googleSyncNow(data?.mode || "merge"),
+    [Main.GOOGLE_SYNC_RELOAD]: () => {},
     [Main.BACKUPS]: () => getBackups(),
     [Main.DELETE_BACKUP]: (data) => deleteBackup(data),
     [Main.IMPORT]: (data) => startImport(data),

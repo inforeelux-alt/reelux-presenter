@@ -4,6 +4,7 @@ import type { MainFilePaths } from "../../types/Main"
 import type { Overlay, Template } from "../../types/Show"
 import { DEFAULT_ITEM_STYLE } from "../components/edit/scripts/itemHelpers"
 import { setShow } from "../components/helpers/setShow"
+import { ensureBuiltinScriptures } from "../components/drawer/bible/scripture"
 import { activePopup, audioFolders, deletedDefaults, effects, folders, language, mediaFolders, outputs, overlays, projects, scriptures, serverData, shows, templates, variables } from "../stores"
 import { stageShows, templateCategories } from "./../stores"
 import { translateText } from "./language"
@@ -100,6 +101,8 @@ export function createData(paths: MainFilePaths) {
             return a
         })
     }
+
+    ensureBuiltinScriptures()
 
     save()
 }

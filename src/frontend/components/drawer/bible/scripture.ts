@@ -25,6 +25,186 @@ import { getAllNormalOutputs, getFirstActiveOutput, setOutput } from "../../help
 import { checkName } from "../../helpers/show"
 
 const SCRIPTURE_API_URL = "https://api.churchapps.org/content/bibles"
+const HELLOAO_API = "https://bible.helloao.org/api"
+const PRESENTER_BIBLE_API = "https://reelux-gallery.vercel.app/api/presenter/bible"
+
+export const BUILTIN_SCRIPTURES: Record<string, any> = {
+    telugu_irv: { name: "తెలుగు బైబిల్ (Telugu IRV)", api: true, id: "helloao:tel_irv", metadata: { copyright: "Indian Revised Version (IRV) Telugu" } },
+    telugu_otsa: { name: "తెలుగు బైబిల్ (BSI OTSA)", api: true, id: "helloao:tel_otsa", metadata: { copyright: "Telugu Old Version (BSI OTSA)" } },
+    telugu_wp: { name: "తెలుగు బైబిల్ (WordProject)", api: true, id: "helloao:tel_wp", metadata: { copyright: "Telugu WordProject" } },
+    english_kjv: { name: "English (KJV)", api: true, id: "helloao:eng_kjv", metadata: { copyright: "King James Version (Public Domain)" } },
+    hindi_irv: { name: "Hindi (IRV हिन्दी)", api: true, id: "helloao:hin_irv", metadata: { copyright: "Indian Revised Version Hindi" } },
+    telugu_english_dual: { name: "Telugu + English (Dual)", collection: { versions: ["telugu_irv", "english_kjv"] } }
+}
+
+export const EXTRA_FREE_BIBLES: { key: string; name: string; id: string; desc: string }[] = [
+    { key: "telugu_irv", name: "తెలుగు బైబిల్ (Telugu IRV)", id: "helloao:tel_irv", desc: "Indian Revised Version Telugu (Built-in)" },
+    { key: "telugu_otsa", name: "తెలుగు బైబిల్ (BSI OTSA)", id: "helloao:tel_otsa", desc: "Telugu Old Version BSI OTSA (Built-in)" },
+    { key: "telugu_wp", name: "తెలుగు బైబిల్ (WordProject)", id: "helloao:tel_wp", desc: "Telugu WordProject (Built-in)" },
+    { key: "english_kjv", name: "English (KJV)", id: "helloao:eng_kjv", desc: "King James Version (Built-in)" },
+    { key: "hindi_irv", name: "Hindi (IRV हिन्दी)", id: "helloao:hin_irv", desc: "Indian Revised Version Hindi (Built-in)" },
+    { key: "tamil_irv", name: "தமிழ் பைபிள் (Tamil IRV)", id: "helloao:tam_irv", desc: "Indian Revised Version Tamil" },
+    { key: "kannada_irv", name: "ಕನ್ನಡ ಬೈಬಲ್ (Kannada IRV)", id: "helloao:kan_irv", desc: "Indian Revised Version Kannada" },
+    { key: "malayalam_irv", name: "മലയാളം ബൈബിൾ (Malayalam IRV)", id: "helloao:mal_irv", desc: "Indian Revised Version Malayalam" },
+    { key: "english_bsb", name: "English (Berean Standard Bible)", id: "helloao:BSB", desc: "Berean Standard Bible" }
+]
+
+let seededOnce = false
+export function ensureBuiltinScriptures() {
+    scriptures.update((current) => {
+        const next = { ...(current || {}) }
+        let changed = false
+        for (const [k, v] of Object.entries(BUILTIN_SCRIPTURES)) {
+            if (!next[k]) {
+                next[k] = clone(v)
+                changed = true
+            }
+        }
+        return changed ? next : current
+    })
+
+    if (!seededOnce) {
+        seededOnce = true
+        const tabs = get(drawerTabsData)
+        if (!tabs.scripture?.activeSubTab) {
+            drawerTabsData.update((d) => ({
+                ...d,
+                scripture: { ...(d.scripture || {}), enabled: true, activeSubTab: d.scripture?.activeSubTab || "telugu_english_dual" }
+            }))
+        }
+    }
+}
+
+const OSIS_BOOK_CODES = [
+    "GEN","EXO","LEV","NUM","DEU","JOS","JDG","RUT","1SA","2SA","1KI","2KI","1CH","2CH","EZR","NEH","EST","JOB","PSA","PRO",
+    "ECC","SNG","ISA","JER","LAM","EZK","DAN","HOS","JOL","AMO","OBA","JON","MIC","NAM","HAB","ZEP","HAG","ZEC","MAL",
+    "MAT","MRK","LUK","JHN","ACT","ROM","1CO","2CO","GAL","EPH","PHP","COL","1TH","2TH","1TI","2TI","TIT","PHM","HEB",
+    "JAS","1PE","2PE","1JN","2JN","3JN","JUD","REV"
+]
+
+const helloaoChapterCache = new Map<string, { number: number; text: string }[]>()
+
+async function loadHelloaoBible(transId: string, displayName: string): Promise<BibleInstance | null> {
+    try {
+        let rawBooks: any[] = []
+        try {
+            const resp = await fetch(`${HELLOAO_API}/${encodeURIComponent(transId)}/books.json`)
+            if (resp.ok) {
+                const json = await resp.json()
+                rawBooks = Array.isArray(json?.books) ? json.books : []
+            }
+        } catch {}
+
+        if (!rawBooks.length) {
+            rawBooks = Object.entries(defaultBibleBookNames).map(([num, name]) => ({
+                id: OSIS_BOOK_CODES[Number(num) - 1] || "GEN",
+                name,
+                order: Number(num),
+                numberOfChapters: 150
+            }))
+        }
+
+        const mappedBooks = rawBooks.map((b: any, idx: number) => {
+            const number = Number(b.order || idx + 1)
+            const totalCh = Math.max(1, Number(b.numberOfChapters || 50))
+            return {
+                id: String(b.id || number),
+                number,
+                name: String(b.commonName || b.name || defaultBibleBookNames[number] || `Book ${number}`),
+                abbreviation: String(b.shortName || b.id || number),
+                category: number <= 39 ? "ot" : "nt",
+                chapters: Array.from({ length: totalCh }, (_, i) => ({ number: i + 1 }))
+            }
+        })
+
+        const instance: any = {
+            data: {
+                name: displayName,
+                metadata: { title: displayName },
+                books: mappedBooks
+            },
+            getBooksData: () =>
+                mappedBooks.map((b) => ({
+                    number: b.number,
+                    name: b.name,
+                    abbreviation: b.abbreviation,
+                    category: b.category
+                })),
+            getBook: async (bookParam: any) => {
+                const target =
+                    mappedBooks.find((b) => b.number === Number(bookParam)) ||
+                    mappedBooks.find((b) => b.id.toLowerCase() === String(bookParam || "").toLowerCase()) ||
+                    mappedBooks.find((b) => b.name.toLowerCase() === String(bookParam || "").toLowerCase()) ||
+                    mappedBooks[0]
+
+                return {
+                    name: target.name,
+                    number: target.number,
+                    data: { chapters: target.chapters },
+                    getAbbreviation: () => target.abbreviation,
+                    getChapter: async (chParam: number | string) => {
+                        const chNum = Math.max(1, Number(chParam || 1))
+                        const cacheKey = `${transId}:${target.id}:${chNum}`
+                        let verses: { number: number; text: string }[] = helloaoChapterCache.get(cacheKey) || []
+
+                        if (!verses.length) {
+                            verses = []
+                            try {
+                                const chResp = await fetch(`${HELLOAO_API}/${encodeURIComponent(transId)}/${encodeURIComponent(target.id)}/${chNum}.json`)
+                                if (chResp.ok) {
+                                    const chJson = await chResp.json()
+                                    const content = chJson?.chapter?.content || []
+                                    verses = content
+                                        .filter((item: any) => item?.type === "verse")
+                                        .map((item: any) => {
+                                            const txt = (item.content || [])
+                                                .map((c: any) => (typeof c === "string" ? c : typeof c?.text === "string" ? c.text : ""))
+                                                .filter(Boolean)
+                                                .join(" ")
+                                                .replace(/\s+/g, " ")
+                                                .trim()
+                                            return { number: Number(item.number), text: txt }
+                                        })
+                                        .filter((v: any) => v.number > 0 && v.text)
+                                }
+                            } catch {}
+
+                            if (!verses.length) {
+                                try {
+                                    const fbResp = await fetch(`${PRESENTER_BIBLE_API}?translation=${encodeURIComponent(transId)}&book=${encodeURIComponent(target.id)}&chapter=${chNum}`)
+                                    if (fbResp.ok) {
+                                        const fbJson = await fbResp.json()
+                                        verses = (fbJson?.verses || [])
+                                            .map((v: any) => ({ number: Number(v.number ?? v.verse), text: String(v.text || "") }))
+                                            .filter((v: any) => Number.isFinite(v.number) && v.number > 0 && v.text)
+                                    }
+                                } catch {}
+                            }
+
+                            if (verses.length) helloaoChapterCache.set(cacheKey, verses)
+                        }
+
+                        const safeVerses = verses
+                        return {
+                            data: { verses: safeVerses },
+                            getVerses: () => safeVerses,
+                            getVerse: (vNum: number | string) => {
+                                const found = safeVerses.find((v) => v.number === Number(vNum))
+                                const txt = found?.text || ""
+                                return { getHTML: () => txt }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return instance as BibleInstance
+    } catch (err) {
+        console.error("Error loading HelloAO Bible:", transId, err)
+        return null
+    }
+}
 
 let hasChecked = false
 let customApiBibleKey: string = ""
@@ -60,9 +240,16 @@ export async function loadJsonBible(id: string): Promise<BibleInstance | null> {
     const isApi = !!scriptureData?.api
 
     if (isApi) {
+        const apiId = scriptureData?.id || id
+        if (String(apiId).startsWith("helloao:")) {
+            const transId = String(apiId).slice("helloao:".length)
+            const instance = await loadHelloaoBible(transId, scriptureData?.name || transId)
+            if (instance) jsonBibleCache[id] = instance
+            return instance
+        }
+
         const customKey = await getCustomApiBibleKey()
         const key = getKey("bibleapi")
-        const apiId = scriptureData?.id || id
         try {
             const instance = await JsonBibleApi(customKey || key, apiId, customKey ? "" : SCRIPTURE_API_URL)
             jsonBibleCache[id] = instance

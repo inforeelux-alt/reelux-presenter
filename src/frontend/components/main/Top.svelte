@@ -1,8 +1,9 @@
 <script lang="ts">
     import { slide } from "svelte/transition"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, drawSettings, drawTool, os, outputDisplay, outputs, paintCache, popupData, profiles, saved, settingsTab, shows, special } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, drawSettings, drawTool, googleAuthUser, os, outputDisplay, outputs, paintCache, popupData, profiles, saved, settingsTab, shows, special, worshipView } from "../../stores"
     import { startRemoteController } from "../../utils/remoteController"
     import { getCloudUsers } from "../../utils/cloudSync"
+    import { triggerGoogleSignIn, triggerGoogleSignOut, triggerGoogleSyncNow } from "../../utils/googleAuth"
     import { translateText } from "../../utils/language"
     import { DEFAULT_DISPLAY_NAME } from "../../utils/SocketHelper"
     import { settingsTabs } from "../../values/tabs"
@@ -13,6 +14,24 @@
     import TopButton from "../inputs/TopButton.svelte"
 
     export let isWindows = false
+
+    function selectWorshipTab(tabId: "live" | "services" | "songs" | "slides" | "media" | "scripture") {
+        if (tabId === "live" && $activePage === "show" && $worshipView === "live" && $activeShow) {
+            activeShow.set(null)
+        } else {
+            worshipView.set(tabId)
+            activePage.set("show")
+        }
+    }
+
+    const WORSHIP_TABS: { id: "live" | "services" | "songs" | "slides" | "media" | "scripture"; label: string }[] = [
+        { id: "live", label: "Live" },
+        { id: "services", label: "Services" },
+        { id: "songs", label: "Songs" },
+        { id: "slides", label: "Slides" },
+        { id: "media", label: "Media" },
+        { id: "scripture", label: "Scripture" }
+    ]
 
     $: show = $shows[$activeShow?.id || ""]
     $: showProfile = profile?.access.shows || {}
@@ -114,10 +133,49 @@
             <h1 style="font-size: 1.25em;font-weight:700;letter-spacing:-0.01em;color:var(--text);">Reelux.presenter</h1>
         </div>
     </span>
-    <span>
-        <TopButton id="show" />
-        <TopButton id="edit" disabled={editDisabled} />
-        <TopButton id="stage" />
+    <span class="worship-nav-wrap">
+        <div class="worship-tabs">
+            {#each WORSHIP_TABS as tab}
+                <button
+                    type="button"
+                    class="wtab"
+                    class:active={$activePage === "show" && $worshipView === tab.id}
+                    on:click={() => selectWorshipTab(tab.id)}
+                >
+                    {tab.label}
+                </button>
+            {/each}
+        </div>
+        <div class="pro-tabs">
+            <TopButton id="edit" disabled={editDisabled} />
+            <TopButton id="stage" />
+        </div>
+        <div class="google-auth-bar">
+            {#if $googleAuthUser.signedIn && $googleAuthUser.user}
+                <button
+                    type="button"
+                    class="google-chip"
+                    title="Synced to Google Drive ({$googleAuthUser.user.email}) — Click to Sync Now"
+                    on:click={triggerGoogleSyncNow}
+                >
+                    {#if $googleAuthUser.user.picture}
+                        <img class="g-avatar" src={$googleAuthUser.user.picture} alt="" />
+                    {:else}
+                        <span class="g-initial">{($googleAuthUser.user.name || "G")[0].toUpperCase()}</span>
+                    {/if}
+                    <span class="g-email">{$googleAuthUser.user.name || $googleAuthUser.user.email}</span>
+                    <span class="g-status" class:syncing={$googleAuthUser.sync?.status === "syncing"} class:error={$googleAuthUser.sync?.status === "error"}>
+                        {$googleAuthUser.sync?.status === "syncing" ? "Syncing" : $googleAuthUser.sync?.status === "error" ? "Retry" : "Synced"}
+                    </span>
+                </button>
+                <button type="button" class="g-signout" title="Switch or Sign Out Google Account" on:click={triggerGoogleSignOut}>Sign out</button>
+            {:else}
+                <button type="button" class="google-signin-btn" disabled={$googleAuthUser.loading} on:click={triggerGoogleSignIn}>
+                    <span class="g-badge">G</span>
+                    {$googleAuthUser.loading ? "Signing in..." : "Sign in"}
+                </button>
+            {/if}
+        </div>
     </span>
     <span style="width: var(--navigation-width);justify-content: flex-end;">
         <Button title="QR Phone Remote (Any Network: 4G/5G/Wi-Fi)" on:click={openCloudRemote} style="padding:0 10px;display:flex;align-items:center;gap:5px;">
@@ -299,5 +357,137 @@
     }
     .user.isSameArea {
         box-shadow: 0 0 0 2px var(--secondary);
+    }
+
+    .worship-nav-wrap {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex: 1;
+        justify-content: center;
+        min-width: 0;
+    }
+
+    .worship-tabs {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+        background: var(--primary-darker);
+        padding: 3px;
+        border-radius: 8px;
+        border: 1px solid var(--primary-lighter);
+    }
+
+    .wtab {
+        background: transparent;
+        color: var(--text);
+        border: none;
+        border-radius: 6px;
+        padding: 5px 11px;
+        font-size: 0.85em;
+        font-weight: 600;
+        cursor: pointer;
+        opacity: 0.78;
+        transition: background 0.12s ease, opacity 0.12s ease;
+        white-space: nowrap;
+    }
+
+    .wtab:hover {
+        background: var(--primary-lighter);
+        opacity: 1;
+    }
+
+    .wtab.active {
+        background: var(--secondary);
+        color: var(--secondary-text);
+        opacity: 1;
+    }
+
+    .pro-tabs {
+        display: flex;
+        align-items: center;
+    }
+
+    .google-auth-bar {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        margin-left: 4px;
+    }
+
+    .google-signin-btn,
+    .google-chip,
+    .g-signout {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border-radius: 7px;
+        padding: 4px 10px;
+        font-size: 0.8em;
+        font-weight: 600;
+        cursor: pointer;
+        border: 1px solid var(--primary-lighter);
+        background: var(--primary-darker);
+        color: var(--text);
+        white-space: nowrap;
+    }
+
+    .google-signin-btn:hover,
+    .google-chip:hover {
+        background: var(--primary-lighter);
+    }
+
+    .g-badge,
+    .g-initial {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: #4285f4;
+        color: #fff;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: 800;
+        font-size: 0.78em;
+    }
+
+    .g-avatar {
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        object-fit: cover;
+    }
+
+    .g-email {
+        max-width: 120px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .g-status {
+        font-size: 0.75em;
+        padding: 1px 6px;
+        border-radius: 10px;
+        background: rgba(34, 197, 94, 0.2);
+        color: #4ade80;
+    }
+
+    .g-status.syncing {
+        background: rgba(245, 158, 11, 0.2);
+        color: #fbbf24;
+    }
+
+    .g-status.error {
+        background: rgba(239, 68, 68, 0.2);
+        color: #f87171;
+    }
+
+    .g-signout {
+        opacity: 0.75;
+        padding: 4px 7px;
+    }
+    .g-signout:hover {
+        opacity: 1;
+        background: var(--primary-lighter);
     }
 </style>

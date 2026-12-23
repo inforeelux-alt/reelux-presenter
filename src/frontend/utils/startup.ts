@@ -9,6 +9,8 @@ import { requestMain, requestMainMultiple, sendMain, sendMainMultiple } from "..
 import { cameraManager } from "../media/cameraManager"
 import { activePopup, activeProfile, alertMessage, cachePath, cloudSyncData, contentProviderData, currentWindow, dataPath, deviceId, driveKeys, isDev, isOptimizedMode, loaded, loadedState, os, outputs, profiles, providerConnections, shows, special, version, windowState } from "../stores"
 import { startTracking } from "./analytics"
+import { initGoogleAuthFrontend } from "./googleAuth"
+import { ensureBuiltinScriptures } from "../components/drawer/bible/scripture"
 import { setupCloudSync } from "./cloudSync"
 import { wait, waitForStore, waitUntilValueIsDefined } from "./common"
 import { getDefaultElements } from "./createData"
@@ -79,6 +81,9 @@ async function startupMain() {
 
     const hasProfiles = Object.keys(get(profiles)).filter((a) => a !== "admin").length > 0
     if (!hasProfiles || get(activeProfile) !== null) checkStartupActions()
+
+    ensureBuiltinScriptures()
+    initGoogleAuthFrontend()
 
     startTracking()
     contentProviderSync(true)

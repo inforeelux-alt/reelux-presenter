@@ -6,7 +6,7 @@
     import { scriptures } from "../../../stores"
     import { translateText } from "../../../utils/language"
     import { replace } from "../../../utils/languageData"
-    import { customBibleData, getApiBiblesList } from "../../drawer/bible/scripture"
+    import { customBibleData, EXTRA_FREE_BIBLES, getApiBiblesList } from "../../drawer/bible/scripture"
     import { clone, sortByName } from "../../helpers/array"
     import T from "../../helpers/T.svelte"
     import HRule from "../../input/HRule.svelte"
@@ -127,6 +127,24 @@
         <MaterialTextInput label="main.search" id="scriptureApiSearchInput" value="" on:input={search} autofocus />
 
         <div class="list">
+            <div style="font-size:0.8em;font-weight:700;opacity:0.75;padding:6px 4px;">Built-in Telugu &amp; Indian / English Bibles (Instant, Free)</div>
+            {#each EXTRA_FREE_BIBLES as fb}
+                <MaterialCheckbox
+                    label={fb.name}
+                    data={fb.desc}
+                    style="border-left: 2px solid var(--secondary);"
+                    checked={!!Object.values($scriptures).find((a) => a.id === fb.id)}
+                    on:change={() => {
+                        scriptures.update((a) => {
+                            const existing = Object.entries(a).find(([, val]) => val.id === fb.id)?.[0]
+                            if (existing) delete a[existing]
+                            else a[fb.key] = { name: fb.name, api: true, id: fb.id, metadata: { copyright: fb.desc } }
+                            return a
+                        })
+                    }}
+                />
+            {/each}
+            <hr />
             {#if searchedRecommendedBibles.length}
                 {#each searchedRecommendedBibles as bible}
                     <MaterialCheckbox label={bible.name} title="{bible.source === 'youversion' ? '[YouVersion] ' : ''}{bible.name}" data={bible.description} style={bible.source === "youversion" ? "border-left: 2px solid #4a3a30;" : bible.source === "api.bible" ? "border-left: 2px solid #253354;" : ""} checked={!!Object.values($scriptures).find((a) => a.id === bible.sourceKey)} on:change={() => toggleScripture(bible)} />
