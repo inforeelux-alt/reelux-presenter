@@ -52,6 +52,7 @@ export const connections: Writable<{ [key: string]: { [key: string]: { entered?:
 export const activePopup: Writable<null | Popups> = writable(null)
 export const activePage: Writable<TopViews> = writable("show")
 export const worshipView: Writable<"live" | "services" | "songs" | "slides" | "media" | "scripture"> = writable("live")
+export const showProDrawer: Writable<boolean> = writable(false)
 export const googleAuthUser: Writable<{
     signedIn: boolean
     loading?: boolean
@@ -443,6 +444,7 @@ export const $ = {
     activePopup,
     activePage,
     worshipView,
+    showProDrawer,
     googleAuthUser,
     activeShow,
     activeEdit,

@@ -1,6 +1,6 @@
 <script lang="ts">
     import { slide } from "svelte/transition"
-    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, drawSettings, drawTool, googleAuthUser, os, outputDisplay, outputs, paintCache, popupData, profiles, saved, settingsTab, shows, special, worshipView } from "../../stores"
+    import { activeEdit, activePage, activePopup, activeProfile, activeProject, activeShow, cloudUsers, dictionary, drawSettings, drawTool, googleAuthUser, os, outputDisplay, outputs, paintCache, popupData, profiles, saved, settingsTab, showProDrawer, shows, special, worshipView } from "../../stores"
     import { startRemoteController } from "../../utils/remoteController"
     import { getCloudUsers } from "../../utils/cloudSync"
     import { triggerGoogleSignIn, triggerGoogleSignOut, triggerGoogleSyncNow } from "../../utils/googleAuth"
@@ -149,6 +149,15 @@
         <div class="pro-tabs">
             <TopButton id="edit" disabled={editDisabled} />
             <TopButton id="stage" />
+            <button
+                type="button"
+                class="wtab"
+                class:active={$showProDrawer}
+                title="Toggle Pro Tools Drawer (Overlays, Templates, Timers, Audio, Actions)"
+                on:click={() => showProDrawer.update((v) => !v)}
+            >
+                Tools
+            </button>
         </div>
         <div class="google-auth-bar">
             {#if $googleAuthUser.signedIn && $googleAuthUser.user}

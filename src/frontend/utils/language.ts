@@ -9,6 +9,9 @@ import { dictionary, language, localeDirection } from "../stores"
 import { isMainWindow } from "./common"
 import { languageFlags, languages, replace } from "./languageData"
 import { send } from "./request"
+// Bundle English strings directly so file:// Electron builds never show raw category.*/ui.* keys
+// @ts-ignore
+import bundledEnDict from "../../../public/lang/en.json"
 
 // https://medium.com/i18n-and-l10n-resources-for-developers/a-step-by-step-guide-to-svelte-localization-with-svelte-i18n-v3-2c3ff0d645b8
 // https://github.com/kaisermann/svelte-i18n/blob/70725828bd3aa2ba77fe37dccb2890c57b27f6e4/src/cli/includes/deepSet.ts#L5
@@ -22,6 +25,10 @@ const defaultPath = "./lang/en.json"
 
 let loadingLocale = ""
 function setLanguage(locale = "", init = false) {
+    if (!Object.keys(get(dictionary) || {}).length && bundledEnDict) {
+        dictionary.set(bundledEnDict as unknown as Dictionary)
+    }
+
     if (!locale) {
         // locale = getLocaleFromHostname(/^(.*?)\./) || getLocaleFromPathname(/^\/(.*?)\//) || getLocaleFromNavigator() || getLocaleFromHash('lang') || 'en';
         // locale = window.navigator.userLanguage || window.navigator.language || 'en';
@@ -38,18 +45,29 @@ function setLanguage(locale = "", init = false) {
     localeDirection.set(rtlLanguages.includes(locale) ? "rtl" : "ltr")
 
     loadingLocale = locale
+    if (locale === "en" && bundledEnDict) {
+        returnedFile(JSON.parse(JSON.stringify(bundledEnDict)) as Dictionary)
+        return
+    }
+
     const url = defaultPath.replace("en", locale)
     fetch(url)
         .then((response) => response.json())
         .then(returnedFile)
+        .catch(() => {
+            if (bundledEnDict) returnedFile(JSON.parse(JSON.stringify(bundledEnDict)) as Dictionary)
+        })
 
     async function returnedFile(messages: Dictionary) {
         if (loadingLocale !== locale) return
 
         // replace any missing keys in dictionary with fallback english string
         if (locale !== "en") {
-            const defaultStrings = await (await fetch(defaultPath)).json()
-            if (loadingLocale !== locale) return
+            let defaultStrings: any = bundledEnDict
+            try {
+                if (!defaultStrings) defaultStrings = await (await fetch(defaultPath)).json()
+            } catch {}
+            if (loadingLocale !== locale || !defaultStrings) return
 
             Object.keys(defaultStrings).forEach((key) => {
                 if (!messages[key]) messages[key] = defaultStrings[key]

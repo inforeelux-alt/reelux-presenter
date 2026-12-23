@@ -17,7 +17,7 @@
     import StageLayouts from "./components/stage/StageLayouts.svelte"
     import Resizeable from "./components/system/Resizeable.svelte"
     import Timeline from "./components/timeline/Timeline.svelte"
-    import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, projectView, resized, showChangeProfileMenu, showsCache, special, worshipView } from "./stores"
+    import { activeEdit, activePage, activeProfile, activeProject, activeShow, activeStage, ai, currentWindow, editMode, focusMode, loaded, os, projectView, resized, showChangeProfileMenu, showProDrawer, showsCache, special, worshipView } from "./stores"
     import { DEFAULT_WIDTH } from "./utils/common"
 
     $: page = $activePage
@@ -119,8 +119,8 @@
         </Resizeable>
     {/if}
 
-    {#if $loaded && (page === "show" || page === "edit")}
-        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "show" || page === "edit")} />
+    {#if $loaded && (page === "edit" || (page === "show" && (($worshipView === "live" && !!$activeShow) || $showProDrawer)))}
+        <LazyLoad component={() => import("./components/drawer/Drawer.svelte")} show={$loaded && (page === "edit" || (page === "show" && (($worshipView === "live" && !!$activeShow) || $showProDrawer)))} />
     {/if}
 
     {#if $showChangeProfileMenu && $activeProfile !== null}
