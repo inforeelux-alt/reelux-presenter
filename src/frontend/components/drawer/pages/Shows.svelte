@@ -285,11 +285,48 @@
             const r = await fetch(`https://reelux-gallery.vercel.app/api/presenter/lyrics/song?url=${encodeURIComponent(item.url)}&lines=4`)
             if (r.ok) {
                 const data = await r.json()
-                const slides: string[] = Array.isArray(data?.slides) ? data.slides : []
-                const text = slides.length ? slides.join("\n\n") : data?.lyrics || ""
-                if (text.trim()) {
+                const rawSlides = Array.isArray(data?.slides) ? data.slides : []
+                const slideTexts = rawSlides
+                    .map((s: any) => (typeof s === "string" ? s : s?.text || ""))
+                    .map((t: string) => t.trim())
+                    .filter(Boolean)
+
+                // Group any single-line paragraphs into multi-line stanzas (converter-compatible)
+                const grouped: string[] = []
+                let singleBuf: string[] = []
+                for (const t of slideTexts) {
+                    const lines = t.split("\n").map((l) => l.trim()).filter(Boolean)
+                    if (lines.length === 1) {
+                        if (/^\d+[.)]\s+/.test(lines[0]) && singleBuf.length >= 2) {
+                            grouped.push(singleBuf.join("\n"))
+                            singleBuf = []
+                        }
+                        singleBuf.push(lines[0])
+                        if ((/\|\|[^|]+\|\|\s*$/.test(lines[0]) && singleBuf.length >= 2) || singleBuf.length >= 4) {
+                            grouped.push(singleBuf.join("\n"))
+                            singleBuf = []
+                        }
+                    } else {
+                        if (singleBuf.length) {
+                            grouped.push(singleBuf.join("\n"))
+                            singleBuf = []
+                        }
+                        grouped.push(lines.join("\n"))
+                    }
+                }
+                if (singleBuf.length) {
+                    if (singleBuf.length === 1 && grouped.length) grouped[grouped.length - 1] += `\n${singleBuf[0]}`
+                    else grouped.push(singleBuf.join("\n"))
+                }
+
+                const bodyText = grouped.length ? grouped.join("\n\n") : String(data?.lyrics || "").trim()
+                if (bodyText) {
+                    const metaLines: string[] = []
+                    if (data?.title || item.title) metaLines.push(`Title=${data?.title || item.title}`)
+                    if (data?.author) metaLines.push(`Artist=${data.author}`)
+                    const text = metaLines.length ? `${metaLines.join("\n")}\n\n${bodyText}` : bodyText
                     const cat = active === "all" || active === "unlabeled" || active === "locked" ? null : active
-                    convertText({ name: data?.title || item.title, category: cat, text, noFormatting: true, open: true })
+                    convertText({ name: data?.title || item.title, category: cat, text, open: true })
                     lyricsOpen = false
                 }
             }
